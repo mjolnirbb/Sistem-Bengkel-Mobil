@@ -1493,7 +1493,7 @@ function renderLabel(car,paperMm){
     text(v[1],23,true);
     y+=drawDiagramCanvas(ctx,car,v[0],M,y,CW)+Math.round(8*s);
   });
-  wrapped("Panel diarsir = cat full panel. Panel titik-titik = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
+  wrapped("Panel titik padat = cat full panel. Panel titik jarang = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
   checklist("CAT / BODY",items.map(workLine));
   checklist("MESIN",(car.mesin||[]).slice());
   checklist("LAINNYA",(car.lainnya||[]).slice());
