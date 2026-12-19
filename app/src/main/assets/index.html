@@ -225,48 +225,54 @@ function wheelDetails(cx,cy,r){return[
   {t:"circle",cx:cx,cy:cy,r:r*0.18,fill:"none"}];}
 function sideGeom(fam,gen,side){
   var P=PROFILE[fam]||PROFILE.generic;
-  var belt=P.roof+44, doorFx=P.cowl+14, midX=doorFx+80, rearDoorEnd=P.wx2-18;
-  var cy=P.ground-P.wr, archR=P.wr+7;
+  var roof=P.roof, belt=roof+50, bottom=142, ground=168;
+  var cy=ground-P.wr, archR=P.wr+6;
   var L=(side==="kiri");
   var fF=L?3:4,pD=L?5:6,pB=L?7:8,fB=L?9:10,sp=L?14:15,lis=L?16:17;
-  var noseX=16, tailX=P.tailX;
-  /* siluet utuh halus: hidung -> kap -> kaca depan -> atap -> kaca belakang -> ekor */
-  var topLine=curve([[noseX+2,P.noseY],[noseX+16,P.hoodY+2],[70,P.hoodY-2],[P.cowl,P.hoodY-6],
-    [(P.cowl+P.roofF)/2,(P.hoodY+P.roof)/2-4],[P.roofF,P.roof+2],[(P.roofF+P.roofR)/2,P.roof],
-    [P.roofR,P.roof+2],[(P.roofR+tailX)/2,(P.roof+P.tailY)/2],[tailX-4,P.tailY+16],[tailX,P.tailY+40]]);
-  var base=topLine.concat(curve([[tailX,P.bottom-8],[tailX-8,P.bottom],[noseX+18,P.bottom],[noseX,P.bottom-16],[noseX+2,P.noseY]]));
+  var noseX=20, tailX=382;
+  var cowl=P.cowl, roofF=P.roofF, roofR=P.roofR;
+  var doorFx=cowl+22, midX=doorFx+76, rearDoorEnd=midX+76;
+  /* siluet MPV membulat: bumper rata, kap menurun halus, kaca depan
+     landai, atap rata, ekor tegak membulat. Tanpa hidung lancip. */
+  var base=curve([[noseX+5,108],[36,97],[72,92],[cowl,89],
+    [(cowl+roofF)/2,(89+roof)/2-2],[roofF,roof+2],[(roofF+roofR)/2,roof],
+    [roofR,roof+2],[roofR+24,roof+15],[tailX-16,77],[tailX-3,93]])
+    .concat([[tailX,bottom-12],[tailX-9,bottom],[noseX+10,bottom],[noseX+1,bottom-11],[noseX+2,118]]);
+  /* Panel hanya area bodi di bawah garis kaca; kaca digambar sebagai
+     detail putih di atasnya, jadi arsir cat tidak pernah menutup kaca.
+     Bagasi (12) tidak ditampilkan di samping. lx/ly = posisi nomor
+     eksplisit di dalam panel supaya terbaca dan tidak bertumpuk. */
   var panels=[
-    {id:11,pts:[[P.roofF+6,P.roof+11],[P.roofF+18,P.roof+1],[P.roofR-12,P.roof+1],[P.roofR+2,P.roof+11]]},
-    {id:12,pts:[[P.roofR+2,P.roof+11],[tailX-6,P.tailY+22],[tailX,belt+12],[rearDoorEnd+40,belt],[P.roofR+8,belt]]},
-    {id:2,pts:[[noseX+14,P.noseY-4],[70,P.hoodY-4],[P.cowl+6,P.hoodY-6],[doorFx,belt],[noseX+40,belt]]},
-    {id:fF,pts:[[noseX+34,belt],[doorFx,belt],[doorFx,P.bottom],[P.wx1+archR,P.bottom],[P.wx1+archR,cy]].concat(archPts(P.wx1,cy,archR)).concat([[P.wx1-archR,P.bottom],[noseX+34,P.bottom]])},
-    {id:pD,pts:[[doorFx,P.roof+11],[midX-2,P.roof+11],[midX-2,P.bottom],[doorFx,P.bottom]]},
-    {id:pB,pts:[[midX+2,P.roof+11],[P.roofR-2,P.roof+11],[rearDoorEnd+24,belt],[rearDoorEnd,P.bottom],[midX+2,P.bottom]]},
-    {id:fB,pts:[[rearDoorEnd,belt],[tailX-30,belt+10],[tailX-30,P.bottom],[P.wx2+archR,P.bottom],[P.wx2+archR,cy]].concat(archPts(P.wx2,cy,archR)).concat([[P.wx2-archR,P.bottom],[rearDoorEnd,P.bottom]])},
-    {id:1,pts:[[noseX-2,P.noseY+12],[noseX+34,P.noseY+10],[noseX+34,P.bottom+2],[noseX+2,P.bottom+2]]},
-    {id:13,pts:[[tailX-30,belt+10],[tailX+2,belt+12],[tailX+2,P.bottom+2],[tailX-30,P.bottom+2]]},
-    {id:lis,pts:[[P.wx1+archR+4,P.bottom-8],[P.wx2-archR-4,P.bottom-8],[P.wx2-archR-4,P.bottom+1],[P.wx1+archR+4,P.bottom+1]]},
-    {id:sp,pts:[[doorFx-6,belt-15],[doorFx+15,belt-16],[doorFx+17,belt-3],[doorFx-1,belt-1]]}
+    {id:11,lx:(roofF+roofR)/2,ly:roof+6,pts:[[roofF+4,roof+11],[roofF+16,roof+1],[roofR-10,roof+1],[roofR+4,roof+11]]},
+    {id:2,lx:88,ly:97,pts:curve([[30,97],[72,91],[cowl+4,88],[doorFx-4,belt-2],[52,belt-2],[32,104]]).concat([[30,97]])},
+    {id:1,lx:37,ly:128,pts:[[noseX+3,112],[54,110],[54,bottom],[noseX+10,bottom],[noseX+1,bottom-11],[noseX+2,120]]},
+    {id:fF,lx:62,ly:101,pts:[[54,belt-2],[doorFx,belt-2],[doorFx,bottom],[P.wx1+archR,bottom],[P.wx1+archR,cy]].concat(archPts(P.wx1,cy,archR)).concat([[P.wx1-archR,bottom],[54,bottom]])},
+    {id:pD,lx:(doorFx+midX)/2,ly:114,pts:[[doorFx,belt],[midX,belt],[midX,bottom-10],[doorFx,bottom-10]]},
+    {id:pB,lx:(midX+rearDoorEnd)/2,ly:114,pts:[[midX,belt],[rearDoorEnd,belt],[rearDoorEnd,bottom-10],[midX,bottom-10]]},
+    {id:fB,lx:rearDoorEnd+48,ly:102,pts:[[rearDoorEnd,belt],[tailX-30,belt+4],[tailX-30,bottom],[P.wx2+archR,bottom],[P.wx2+archR,cy]].concat(archPts(P.wx2,cy,archR)).concat([[P.wx2-archR,bottom],[rearDoorEnd,bottom],[rearDoorEnd,bottom-10]])},
+    {id:13,lx:tailX-15,ly:124,pts:[[tailX-30,belt+4],[tailX-2,belt+8],[tailX,bottom-12],[tailX-9,bottom],[tailX-30,bottom]]},
+    {id:lis,lx:(doorFx+rearDoorEnd)/2,ly:bottom-4,pts:[[doorFx,bottom-10],[rearDoorEnd,bottom-10],[rearDoorEnd,bottom],[doorFx,bottom]]},
+    {id:sp,lx:doorFx-9,ly:belt-9,pts:curve([[doorFx-20,belt-16],[doorFx+2,belt-17],[doorFx+4,belt-4],[doorFx-16,belt-2],[doorFx-20,belt-8]]).concat([[doorFx-20,belt-16]])}
   ];
   var det=[];
-  det.push({t:"poly",fill:"window",pts:[[P.cowl+8,P.hoodY-3],[P.roofF+14,P.roof+11],[doorFx+22,belt-2],[doorFx+6,belt-2]]});
-  det.push({t:"poly",fill:"window",pts:[[doorFx+26,belt-3],[P.roofF+30,P.roof+12],[midX-10,P.roof+12],[midX-10,belt-3]]});
-  det.push({t:"poly",fill:"window",pts:[[midX+9,belt-3],[midX+9,P.roof+12],[P.roofR-12,P.roof+12],[rearDoorEnd+8,belt-3]]});
-  det.push({t:"poly",fill:"window",pts:[[P.roofR+16,P.roof+14],[tailX-16,P.tailY+24],[rearDoorEnd+32,belt-4],[P.roofR+22,belt-4]]});
-  det.push({t:"line",pts:[[doorFx-1,belt-6],[doorFx+8,belt-2]]});
-  det.push({t:"line",pts:[[midX,P.roof+10],[midX,P.bottom]]});
-  det.push({t:"line",pts:[[midX-32,belt+12],[midX-15,belt+12]]});
-  det.push({t:"line",pts:[[rearDoorEnd-28,belt+12],[rearDoorEnd-11,belt+12]]});
-  det.push({t:"line",pts:curve([[noseX+30,belt+22],[160,belt+18],[300,belt+20],[tailX-24,belt+26]])});
-  det.push({t:"poly",fill:"lamp",pts:curve([[noseX+3,P.noseY-3],[noseX+38,P.hoodY+1],[noseX+44,P.noseY+8],[noseX+6,P.noseY+10]]).concat([[noseX+3,P.noseY-3]])});
-  det.push({t:"poly",fill:"lamp",pts:curve([[tailX-30,belt-4],[tailX-1,belt],[tailX-1,belt+15],[tailX-28,belt+13]]).concat([[tailX-30,belt-4]])});
-  if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(tailX-4,belt+36,23));
-  if(fam==="rush"&&gen>=1)det.push({t:"line",pts:curve([[P.roofF+20,P.roof-5],[P.roofR-14,P.roof-5]])});
+  /* kaca samping utuh: kaca depan, pintu depan, pintu belakang, quarter */
+  det.push({t:"poly",fill:"window",pts:curve([[cowl+2,86],[roofF+10,roof+11],[doorFx+8,belt-2],[doorFx-14,belt-2]]).concat([[cowl+2,86]])});
+  det.push({t:"poly",fill:"window",pts:[[doorFx+12,belt-2],[roofF+24,roof+11],[midX-6,roof+11],[midX-6,belt-2]]});
+  det.push({t:"poly",fill:"window",pts:[[midX+6,belt-2],[midX+6,roof+11],[rearDoorEnd-8,roof+11],[rearDoorEnd+2,belt-2]]});
+  det.push({t:"poly",fill:"window",pts:curve([[rearDoorEnd+12,belt-2],[roofR+6,roof+11],[roofR+30,roof+22],[tailX-34,80],[tailX-44,belt-2]]).concat([[rearDoorEnd+12,belt-2]])});
+  det.push({t:"line",pts:[[doorFx-16,belt-2],[doorFx-2,belt+4]]}); /* tangkai spion nempel bodi */
+  det.push({t:"line",pts:[[midX-26,belt+11],[midX-11,belt+11]]}); /* handle pintu depan */
+  det.push({t:"line",pts:[[rearDoorEnd-26,belt+11],[rearDoorEnd-11,belt+11]]}); /* handle belakang */
+  det.push({t:"line",pts:curve([[56,belt+24],[170,belt+20],[300,belt+22],[tailX-32,belt+26]])}); /* garis bodi */
+  det.push({t:"poly",fill:"lamp",pts:curve([[noseX+4,102],[50,97],[54,106],[noseX+8,110]]).concat([[noseX+4,102]])}); /* lampu depan */
+  det.push({t:"poly",fill:"lamp",pts:curve([[tailX-28,belt+2],[tailX-3,belt+6],[tailX-3,belt+17],[tailX-27,belt+15]]).concat([[tailX-28,belt+2]])}); /* lampu belakang */
+  if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(tailX-6,belt+38,21));
+  if(fam==="rush"&&gen>=1)det.push({t:"line",pts:curve([[roofF+18,roof-4],[roofR-12,roof-4]])});
   det=det.concat(wheelDetails(P.wx1,cy,P.wr)).concat(wheelDetails(P.wx2,cy,P.wr));
-  det.push({t:"line",pts:[[8,P.ground+3],[394,P.ground+3]]});
+  det.push({t:"line",pts:[[10,ground+3],[392,ground+3]]});
   if(side==="kanan"){
     base=base.map(function(q){return[400-q[0],q[1]];});
-    panels.forEach(function(p){p.pts=p.pts.map(function(q){return[400-q[0],q[1]];});});
+    panels.forEach(function(p){p.pts=p.pts.map(function(q){return[400-q[0],q[1]];});if(p.lx!==undefined)p.lx=400-p.lx;});
     det.forEach(function(d){
       if(d.pts)d.pts=d.pts.map(function(q){return[400-q[0],q[1]];});
       if(d.cx!==undefined)d.cx=400-d.cx;
@@ -278,80 +284,80 @@ function frontRearGeom(fam,gen,rear){
   var P=PROFILE[fam]||PROFILE.generic,cx=150,ground=174;
   var roofY=30,beltY=86,hoodY=102,bottom=150,hw=P.hw,rw=P.rw;
   var panels,det=[];
-  var base=curve([[cx-hw,bottom],[cx-hw-2,hoodY+18],[cx-hw+8,beltY],[cx-rw-6,roofY+16],[cx-rw+18,roofY],
-    [cx+rw-18,roofY],[cx+rw+6,roofY+16],[cx+hw-8,beltY],[cx+hw+2,hoodY+18],[cx+hw,bottom],[cx-hw,bottom]]);
+  var base=curve([[cx-hw,bottom],[cx-hw-2,hoodY+16],[cx-hw+6,beltY],[cx-rw-8,roofY+16],[cx-rw+16,roofY],
+    [cx+rw-16,roofY],[cx+rw+8,roofY+16],[cx+hw-6,beltY],[cx+hw+2,hoodY+16],[cx+hw,bottom],[cx-hw,bottom]]);
   if(!rear){
     panels=[
-      {id:11,pts:curve([[cx-rw+2,roofY+12],[cx-rw+18,roofY],[cx+rw-18,roofY],[cx+rw-2,roofY+12],[cx+rw-10,roofY+16],[cx-rw+10,roofY+16]]).concat([[cx-rw+2,roofY+12]])},
-      {id:2,pts:curve([[cx-rw+8,beltY],[cx+rw-8,beltY],[cx+hw-18,hoodY+10],[cx-hw+18,hoodY+10]]).concat([[cx-rw+8,beltY]])},
-      {id:3,pts:curve([[cx-hw,hoodY],[cx-hw+18,hoodY+10],[cx-hw+20,bottom-24],[cx-hw,bottom-20]]).concat([[cx-hw,hoodY]])},
-      {id:4,pts:curve([[cx+hw,hoodY],[cx+hw-18,hoodY+10],[cx+hw-20,bottom-24],[cx+hw,bottom-20]]).concat([[cx+hw,hoodY]])},
-      {id:1,pts:curve([[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-8,bottom+4],[cx-hw+8,bottom+4]]).concat([[cx-hw,bottom-26]])},
-      {id:14,pts:curve([[cx-hw-18,beltY-16],[cx-rw-2,beltY-12],[cx-rw-2,beltY+4],[cx-hw-16,beltY+2]]).concat([[cx-hw-18,beltY-16]])},
-      {id:15,pts:curve([[cx+hw+18,beltY-16],[cx+rw+2,beltY-12],[cx+rw+2,beltY+4],[cx+hw+16,beltY+2]]).concat([[cx+hw+18,beltY-16]])}
+      {id:11,lx:cx,ly:roofY+8,pts:curve([[cx-rw+2,roofY+13],[cx-rw+16,roofY],[cx+rw-16,roofY],[cx+rw-2,roofY+13]]).concat([[cx-rw+2,roofY+13]])},
+      {id:2,lx:cx,ly:96,pts:curve([[cx-rw+6,beltY],[cx+rw-6,beltY],[cx+hw-24,hoodY+8],[cx-hw+24,hoodY+8]]).concat([[cx-rw+6,beltY]])},
+      {id:3,lx:cx-hw+12,ly:132,pts:curve([[cx-hw,hoodY-4],[cx-hw+24,hoodY+8],[cx-hw+24,bottom-26],[cx-hw,bottom-24]]).concat([[cx-hw,hoodY-4]])},
+      {id:4,lx:cx+hw-12,ly:132,pts:curve([[cx+hw,hoodY-4],[cx+hw-24,hoodY+8],[cx+hw-24,bottom-26],[cx+hw,bottom-24]]).concat([[cx+hw,hoodY-4]])},
+      {id:1,lx:cx-hw+34,ly:bottom-13,pts:curve([[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-8,bottom+4],[cx-hw+8,bottom+4]]).concat([[cx-hw,bottom-26]])},
+      {id:14,lx:cx-hw-9,ly:beltY-6,pts:curve([[cx-hw-17,beltY-13],[cx-hw+1,beltY-11],[cx-hw+1,beltY+2],[cx-hw-15,beltY+1]]).concat([[cx-hw-17,beltY-13]])},
+      {id:15,lx:cx+hw+9,ly:beltY-6,pts:curve([[cx+hw+17,beltY-13],[cx+hw-1,beltY-11],[cx+hw-1,beltY+2],[cx+hw+15,beltY+1]]).concat([[cx+hw+17,beltY-13]])}
     ];
-    det.push({t:"poly",fill:"window",pts:curve([[cx-rw+10,roofY+16],[cx+rw-10,roofY+16],[cx+rw,beltY-2],[cx-rw,beltY-2]]).concat([[cx-rw+10,roofY+16]])});
+    det.push({t:"poly",fill:"window",pts:curve([[cx-rw+10,roofY+15],[cx+rw-10,roofY+15],[cx+rw-2,beltY-2],[cx-rw+2,beltY-2]]).concat([[cx-rw+10,roofY+15]])});
     var bigGrille=(fam==="innova")||(fam==="rush"&&gen>=1)||(fam==="avanza"&&gen>=2)||(fam==="livina"&&gen===2);
-    var gw=bigGrille?50:36,gh=bigGrille?28:17,gy=hoodY+12;
+    var gw=bigGrille?44:34,gh=bigGrille?22:15,gy=hoodY+10;
     det.push({t:"rect",x:cx-gw,y:gy,w:gw*2,h:gh,fill:"grille"});
-    for(var i=1;i<=(bigGrille?4:2);i++)det.push({t:"line",pts:[[cx-gw+4,gy+gh*i/(bigGrille?5:3)],[cx+gw-4,gy+gh*i/(bigGrille?5:3)]]});
-    det.push({t:"poly",fill:"lamp",pts:curve([[cx-hw+5,hoodY+14],[cx-gw-8,hoodY+8],[cx-gw-3,hoodY+24],[cx-hw+12,hoodY+27]]).concat([[cx-hw+5,hoodY+14]])});
-    det.push({t:"poly",fill:"lamp",pts:curve([[cx+hw-5,hoodY+14],[cx+gw+8,hoodY+8],[cx+gw+3,hoodY+24],[cx+hw-12,hoodY+27]]).concat([[cx+hw-5,hoodY+14]])});
-    det.push({t:"rect",x:cx-26,y:bottom-20,w:52,h:15,fill:"none"});
+    for(var i=1;i<=(bigGrille?3:2);i++)det.push({t:"line",pts:[[cx-gw+4,gy+gh*i/(bigGrille?4:3)],[cx+gw-4,gy+gh*i/(bigGrille?4:3)]]});
+    det.push({t:"poly",fill:"lamp",pts:curve([[cx-hw+4,hoodY+2],[cx-gw-10,hoodY-2],[cx-gw-6,hoodY+12],[cx-hw+14,hoodY+14]]).concat([[cx-hw+4,hoodY+2]])});
+    det.push({t:"poly",fill:"lamp",pts:curve([[cx+hw-4,hoodY+2],[cx+gw+10,hoodY-2],[cx+gw+6,hoodY+12],[cx+hw-14,hoodY+14]]).concat([[cx+hw-4,hoodY+2]])});
+    det.push({t:"rect",x:cx-24,y:bottom-22,w:48,h:15,fill:"none"});
   }else{
     panels=[
-      {id:11,pts:curve([[cx-rw+2,roofY+12],[cx-rw+18,roofY],[cx+rw-18,roofY],[cx+rw-2,roofY+12],[cx+rw-10,roofY+16],[cx-rw+10,roofY+16]]).concat([[cx-rw+2,roofY+12]])},
-      {id:12,pts:curve([[cx-rw+6,beltY-6],[cx+rw-6,beltY-6],[cx+hw-20,bottom-26],[cx-hw+20,bottom-26]]).concat([[cx-rw+6,beltY-6]])},
-      {id:9,pts:curve([[cx-hw,beltY-2],[cx-hw+20,bottom-26],[cx-hw,bottom-22]]).concat([[cx-hw,beltY-2]])},
-      {id:10,pts:curve([[cx+hw,beltY-2],[cx+hw-20,bottom-26],[cx+hw,bottom-22]]).concat([[cx+hw,bottom-22]])},
-      {id:13,pts:curve([[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-8,bottom+4],[cx-hw+8,bottom+4]]).concat([[cx-hw,bottom-26]])}
+      {id:11,lx:cx,ly:roofY+8,pts:curve([[cx-rw+2,roofY+13],[cx-rw+16,roofY],[cx+rw-16,roofY],[cx+rw-2,roofY+13]]).concat([[cx-rw+2,roofY+13]])},
+      {id:12,lx:cx,ly:97,pts:curve([[cx-rw+4,beltY-4],[cx+rw-4,beltY-4],[cx+hw-24,bottom-26],[cx-hw+24,bottom-26]]).concat([[cx-rw+4,beltY-4]])},
+      {id:9,lx:cx-hw+12,ly:112,pts:curve([[cx-hw,beltY-2],[cx-hw+24,bottom-26],[cx-hw,bottom-24]]).concat([[cx-hw,beltY-2]])},
+      {id:10,lx:cx+hw-12,ly:112,pts:curve([[cx+hw,beltY-2],[cx+hw-24,bottom-26],[cx+hw,bottom-24]]).concat([[cx+hw,beltY-2]])},
+      {id:13,lx:cx,ly:bottom-13,pts:curve([[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-8,bottom+4],[cx-hw+8,bottom+4]]).concat([[cx-hw,bottom-26]])}
     ];
-    det.push({t:"poly",fill:"window",pts:curve([[cx-rw+12,roofY+16],[cx+rw-12,roofY+16],[cx+rw-4,beltY-8],[cx-rw+4,beltY-8]]).concat([[cx-rw+12,roofY+16]])});
-    det.push({t:"poly",fill:"lamp",pts:curve([[cx-hw+5,beltY],[cx-hw+44,beltY+6],[cx-hw+42,beltY+21],[cx-hw+7,beltY+19]]).concat([[cx-hw+5,beltY]])});
-    det.push({t:"poly",fill:"lamp",pts:curve([[cx+hw-5,beltY],[cx+hw-44,beltY+6],[cx+hw-42,beltY+21],[cx+hw-7,beltY+19]]).concat([[cx+hw-5,beltY]])});
-    if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(cx,beltY+36,33));
-    else det.push({t:"rect",x:cx-26,y:bottom-52,w:52,h:15,fill:"none"});
+    det.push({t:"poly",fill:"window",pts:curve([[cx-rw+12,roofY+15],[cx+rw-12,roofY+15],[cx+rw-6,beltY-6],[cx-rw+6,beltY-6]]).concat([[cx-rw+12,roofY+15]])});
+    det.push({t:"poly",fill:"lamp",pts:curve([[cx-hw+4,beltY+2],[cx-hw+40,beltY+6],[cx-hw+38,beltY+19],[cx-hw+6,beltY+17]]).concat([[cx-hw+4,beltY+2]])});
+    det.push({t:"poly",fill:"lamp",pts:curve([[cx+hw-4,beltY+2],[cx+hw-40,beltY+6],[cx+hw-38,beltY+19],[cx+hw-6,beltY+17]]).concat([[cx+hw-4,beltY+2]])});
+    if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(cx,beltY+34,30));
+    else det.push({t:"rect",x:cx-24,y:bottom-46,w:48,h:15,fill:"none"});
   }
-  det.push({t:"rect",x:cx-hw+4,y:bottom-6,w:24,h:ground-bottom+8,fill:"tire"});
-  det.push({t:"rect",x:cx+hw-28,y:bottom-6,w:24,h:ground-bottom+8,fill:"tire"});
-  det.push({t:"line",pts:[[16,ground+3],[284,ground+3]]});
+  det.push({t:"rect",x:cx-hw+6,y:bottom-4,w:22,h:ground-bottom+6,fill:"tire"});
+  det.push({t:"rect",x:cx+hw-28,y:bottom-4,w:22,h:ground-bottom+6,fill:"tire"});
+  det.push({t:"line",pts:[[20,ground+3],[280,ground+3]]});
   return{w:300,h:190,base:base,panels:panels,details:det};
 }
 function topGeom(fam,gen){
-  var P=PROFILE[fam]||PROFILE.generic,cy=100,half=P.topHalf,roofHalf=half-22;
-  var kapEnd=P.cowl+4,roofStart=P.roofF+6,roofEnd=P.roofR-4,bagStart=P.tailX-34;
-  var midX=Math.round((P.roofF+P.roofR)/2)+4;
-  var base=curve([[16,cy-half+22],[30,cy-half+8],[90,cy-half+2],[300,cy-half+2],[372,cy-half+12],[386,cy-30],
-    [386,cy+30],[372,cy+half-12],[300,cy+half-2],[90,cy+half-2],[30,cy+half-8],[16,cy+half-22],[16,cy-half+22]]);
+  var P=PROFILE[fam]||PROFILE.generic,cy=100,half=74,roofHalf=52;
+  var kapEnd=118,roofStart=152,roofEnd=312,bagStart=330,midX=232;
+  var base=curve([[22,cy-half+18],[38,cy-half+6],[110,cy-half+2],[320,cy-half+2],[374,cy-half+10],[386,cy-34],
+    [386,cy+34],[374,cy+half-10],[320,cy+half-2],[110,cy+half-2],[38,cy+half-6],[22,cy+half-18],[20,cy],[22,cy-half+18]]);
+  /* Partisi jelas: bumper | kap+fender | kaca depan | atap+pintu |
+     kaca belakang | bagasi+quarter | bumper. Nomor eksplisit, tidak
+     ada yang berhimpit; roda kecil di dalam garis bodi. */
   var panels=[
-    {id:1,pts:curve([[12,cy-half+20],[34,cy-half+9],[34,cy+half-9],[12,cy+half-20]]).concat([[12,cy-half+20]])},
-    {id:2,pts:curve([[34,cy-half+15],[kapEnd,cy-half+20],[kapEnd,cy+half-20],[34,cy+half-15]]).concat([[34,cy-half+15]])},
-    {id:3,pts:[[34,cy-half+9],[kapEnd,cy-half+7],[kapEnd,cy-half+20],[34,cy-half+15]]},
-    {id:4,pts:[[34,cy+half-9],[kapEnd,cy+half-7],[kapEnd,cy+half-20],[34,cy+half-15]]},
-    {id:5,pts:curve([[kapEnd,cy-half+7],[midX,cy-half+5],[midX,cy-roofHalf],[roofStart,cy-roofHalf],[kapEnd,cy-half+20]]).concat([[kapEnd,cy-half+7]])},
-    {id:6,pts:curve([[kapEnd,cy+half-7],[midX,cy+half-5],[midX,cy+roofHalf],[roofStart,cy+roofHalf],[kapEnd,cy+half-20]]).concat([[kapEnd,cy+half-7]])},
-    {id:7,pts:curve([[midX,cy-half+5],[bagStart,cy-half+9],[roofEnd,cy-roofHalf],[midX,cy-roofHalf]]).concat([[midX,cy-half+5]])},
-    {id:8,pts:curve([[midX,cy+half-5],[bagStart,cy+half-9],[roofEnd,cy+roofHalf],[midX,cy+roofHalf]]).concat([[midX,cy+half-5]])},
-    {id:11,pts:curve([[roofStart,cy-roofHalf],[roofEnd,cy-roofHalf],[roofEnd,cy+roofHalf],[roofStart,cy+roofHalf]]).concat([[roofStart,cy-roofHalf]])},
-    {id:9,pts:curve([[bagStart,cy-half+9],[P.tailX-16,cy-half+13],[P.tailX-16,cy-roofHalf+6],[roofEnd,cy-roofHalf]]).concat([[bagStart,cy-half+9]])},
-    {id:10,pts:curve([[bagStart,cy+half-9],[P.tailX-16,cy+half-13],[P.tailX-16,cy+roofHalf-6],[roofEnd,cy+roofHalf]]).concat([[bagStart,cy+half-9]])},
-    {id:12,pts:curve([[bagStart,cy-roofHalf+4],[P.tailX-16,cy-roofHalf+6],[P.tailX-16,cy+roofHalf-6],[bagStart,cy+roofHalf-4]]).concat([[bagStart,cy-roofHalf+4]])},
-    {id:13,pts:curve([[P.tailX-16,cy-half+13],[P.tailX,cy-half+19],[P.tailX,cy+half-19],[P.tailX-16,cy+half-13]]).concat([[P.tailX-16,cy-half+13]])},
-    {id:14,pts:curve([[kapEnd-6,cy-half-14],[kapEnd+12,cy-half-14],[kapEnd+12,cy-half+4],[kapEnd-4,cy-half+4]]).concat([[kapEnd-6,cy-half-14]])},
-    {id:15,pts:curve([[kapEnd-6,cy+half+14],[kapEnd+12,cy+half+14],[kapEnd+12,cy+half-4],[kapEnd-4,cy+half-4]]).concat([[kapEnd-6,cy+half+14]])}
+    {id:1,lx:29,ly:cy,pts:[[22,cy-half+14],[40,cy-half+7],[40,cy+half-7],[22,cy+half-14],[19,cy]]},
+    {id:2,lx:80,ly:cy,pts:[[40,cy-half+16],[kapEnd,cy-half+16],[kapEnd,cy+half-16],[40,cy+half-16]]},
+    {id:3,lx:52,ly:cy-half+8,pts:[[40,cy-half+3],[kapEnd,cy-half+3],[kapEnd,cy-half+16],[40,cy-half+16]]},
+    {id:4,lx:52,ly:cy+half-8,pts:[[40,cy+half-3],[kapEnd,cy+half-3],[kapEnd,cy+half-16],[40,cy+half-16]]},
+    {id:5,lx:192,ly:cy-half+8,pts:[[roofStart,cy-half+3],[midX,cy-half+3],[midX,cy-roofHalf],[roofStart,cy-roofHalf]]},
+    {id:6,lx:192,ly:cy+half-8,pts:[[roofStart,cy+half-3],[midX,cy+half-3],[midX,cy+roofHalf],[roofStart,cy+roofHalf]]},
+    {id:7,lx:262,ly:cy-half+8,pts:[[midX,cy-half+3],[roofEnd,cy-half+3],[roofEnd,cy-roofHalf],[midX,cy-roofHalf]]},
+    {id:8,lx:262,ly:cy+half-8,pts:[[midX,cy+half-3],[roofEnd,cy+half-3],[roofEnd,cy+roofHalf],[midX,cy+roofHalf]]},
+    {id:11,lx:232,ly:cy,pts:[[roofStart,cy-roofHalf],[roofEnd,cy-roofHalf],[roofEnd,cy+roofHalf],[roofStart,cy+roofHalf]]},
+    {id:9,lx:346,ly:cy-half+8,pts:[[bagStart,cy-half+3],[362,cy-half+3],[362,cy-roofHalf],[bagStart,cy-roofHalf]]},
+    {id:10,lx:346,ly:cy+half-8,pts:[[bagStart,cy+half-3],[362,cy+half-3],[362,cy+roofHalf],[bagStart,cy+roofHalf]]},
+    {id:12,lx:346,ly:cy,pts:[[bagStart,cy-roofHalf],[362,cy-roofHalf],[362,cy+roofHalf],[bagStart,cy+roofHalf]]},
+    {id:13,lx:374,ly:cy,pts:curve([[362,cy-half+6],[384,cy-half+16],[384,cy+half-16],[362,cy+half-6]]).concat([[362,cy-half+6]])},
+    {id:14,lx:128,ly:cy-half-6,pts:curve([[118,cy-half-13],[138,cy-half-13],[138,cy-half+1],[118,cy-half+1]]).concat([[118,cy-half-13]])},
+    {id:15,lx:128,ly:cy+half+6,pts:curve([[118,cy+half+13],[138,cy+half+13],[138,cy+half-1],[118,cy+half-1]]).concat([[118,cy+half+13]])}
   ];
   var det=[
-    {t:"poly",fill:"window",pts:curve([[kapEnd+4,cy-roofHalf-2],[roofStart-2,cy-roofHalf],[roofStart-2,cy+roofHalf],[kapEnd+4,cy+roofHalf+2]]).concat([[kapEnd+4,cy-roofHalf-2]])},
-    {t:"poly",fill:"window",pts:curve([[roofEnd+2,cy-roofHalf],[bagStart+10,cy-roofHalf+4],[bagStart+10,cy+roofHalf-4],[roofEnd+2,cy+roofHalf]]).concat([[roofEnd+2,cy-roofHalf]])},
-    {t:"rect",x:P.wx1-24,y:cy-half-4,w:48,h:12,fill:"tire"},
-    {t:"rect",x:P.wx1-24,y:cy+half-8,w:48,h:12,fill:"tire"},
-    {t:"rect",x:P.wx2-24,y:cy-half-4,w:48,h:12,fill:"tire"},
-    {t:"rect",x:P.wx2-24,y:cy+half-8,w:48,h:12,fill:"tire"}
+    {t:"poly",fill:"window",pts:[[kapEnd,cy-roofHalf-6],[roofStart,cy-roofHalf],[roofStart,cy+roofHalf],[kapEnd,cy+roofHalf+6]]},
+    {t:"poly",fill:"window",pts:[[roofEnd,cy-roofHalf],[bagStart,cy-roofHalf+4],[bagStart,cy+roofHalf-4],[roofEnd,cy+roofHalf]]},
+    {t:"line",pts:[[roofStart+10,cy-roofHalf+9],[roofEnd-10,cy-roofHalf+9]]},
+    {t:"line",pts:[[roofStart+10,cy+roofHalf-9],[roofEnd-10,cy+roofHalf-9]]},
+    {t:"rect",x:P.wx1-20,y:cy-half+1,w:40,h:9,fill:"tire"},
+    {t:"rect",x:P.wx1-20,y:cy+half-10,w:40,h:9,fill:"tire"},
+    {t:"rect",x:P.wx2-20,y:cy-half+1,w:40,h:9,fill:"tire"},
+    {t:"rect",x:P.wx2-20,y:cy+half-10,w:40,h:9,fill:"tire"}
   ];
-  if(fam==="rush"&&gen>=1){
-    det.push({t:"line",pts:curve([[roofStart+8,cy-roofHalf+8],[roofEnd-8,cy-roofHalf+8]])});
-    det.push({t:"line",pts:curve([[roofStart+8,cy+roofHalf-8],[roofEnd-8,cy+roofHalf-8]])});
-  }
   return{w:400,h:200,base:base,panels:panels,details:det};
 }
 function geomFor(view,fam,gen){
@@ -431,21 +437,23 @@ function svgDiagram(car,view,interactive){
   /* nomor panel di dalam panelnya seperti awal: panel ada kerjaan =
      lingkaran hitam angka putih, panel kosong = angka kecil abu-abu */
   g.panels.forEach(function(p){
-    var lp=labelPoint(p.pts),worked=(panelType[p.id]||[]).length>0;
+    var lp=(p.lx!==undefined)?{x:p.lx,y:p.ly}:labelPoint(p.pts),worked=(panelType[p.id]||[]).length>0;
+    var big=(view==="depan"||view==="belakang");
     if(worked){
-      var r=Math.max(9,Math.min(12,lp.d+3));
+      var r=big?14:11;
       s+='<circle cx="'+lp.x+'" cy="'+lp.y+'" r="'+r+'" fill="#17202a" stroke="#fff" stroke-width="2" pointer-events="none"/>'+
-         '<text x="'+lp.x+'" y="'+(lp.y+r*0.38)+'" text-anchor="middle" font-size="'+Math.round(r*1.05)+'" font-weight="900" fill="#fff" pointer-events="none">'+p.id+'</text>';
+         '<text x="'+lp.x+'" y="'+(lp.y+4)+'" text-anchor="middle" font-size="'+(big?14:11)+'" font-weight="900" fill="#fff" pointer-events="none">'+p.id+'</text>';
     }else{
-      var fs=Math.max(9,Math.min(13,lp.d*1.5));
-      s+='<text x="'+lp.x+'" y="'+(lp.y+fs*0.36)+'" text-anchor="middle" font-size="'+Math.round(fs)+'" font-weight="800" fill="#94a3b8" stroke="#fff" stroke-width="2.5" paint-order="stroke" pointer-events="none">'+p.id+'</text>';
+      var fs=big?14:11;
+      s+='<text x="'+lp.x+'" y="'+(lp.y+fs*0.36)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" fill="#64748b" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">'+p.id+'</text>';
     }
   });
   /* huruf titik persis di titik tap, tanpa garis */
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
-    s+='<circle cx="'+it.point.x+'" cy="'+it.point.y+'" r="11" fill="#b91c1c" stroke="#fff" stroke-width="2.5" pointer-events="none"/>'+
-       '<text x="'+it.point.x+'" y="'+(it.point.y+4.5)+'" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" pointer-events="none">'+it.letter+'</text>';
+    var mg=(view==="depan"||view==="belakang")?66:13;var mx=Math.max(mg,Math.min(g.w-mg,it.point.x)),my=Math.max(15,Math.min(g.h-15,it.point.y));
+    s+='<circle cx="'+mx+'" cy="'+my+'" r="11" fill="#b91c1c" stroke="#fff" stroke-width="2.5" pointer-events="none"/>'+
+       '<text x="'+mx+'" y="'+(my+4.5)+'" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" pointer-events="none">'+it.letter+'</text>';
   });
   s+="</svg>";
   return s;
@@ -695,26 +703,28 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
   });
   ctx.textAlign="center";ctx.textBaseline="middle";
   g.panels.forEach(function(p){
-    var lp=labelPoint(p.pts),worked=(panelType[p.id]||[]).length>0;
+    var lp=(p.lx!==undefined)?{x:p.lx,y:p.ly}:labelPoint(p.pts),worked=(panelType[p.id]||[]).length>0;
+    var big=(view==="depan"||view==="belakang");
     if(worked){
-      var r=Math.max(9,Math.min(12,lp.d+3));
-      ctx.beginPath();ctx.arc(lp.x,lp.y,r,0,7);
+      var r=big?14:11;
+      ctx.beginPath();ctx.arc(lp.x,lp.y,big?14:11,0,7);
       ctx.fillStyle="#000";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2.5;ctx.stroke();
-      ctx.fillStyle="#fff";ctx.font="900 "+Math.round(r*1.1)+"px sans-serif";
+      ctx.fillStyle="#fff";ctx.font="900 "+(big?14:11)+"px sans-serif";
       ctx.fillText(String(p.id),lp.x,lp.y+1);
     }else{
-      var fs=Math.max(9,Math.min(13,lp.d*1.5));
-      ctx.font="800 "+Math.round(fs)+"px sans-serif";
+      var fs=big?14:11;
+      ctx.font="800 "+(big?14:11)+"px sans-serif";
       ctx.strokeStyle="#fff";ctx.lineWidth=3.5;ctx.strokeText(String(p.id),lp.x,lp.y);
-      ctx.fillStyle="#555";ctx.fillText(String(p.id),lp.x,lp.y);
+      ctx.fillStyle="#444";ctx.fillText(String(p.id),lp.x,lp.y);
     }
   });
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
-    ctx.beginPath();ctx.arc(it.point.x,it.point.y,11,0,7);
+    var mg=(view==="depan"||view==="belakang")?66:13;var mx=Math.max(mg,Math.min(g.w-mg,it.point.x)),my=Math.max(15,Math.min(g.h-15,it.point.y));
+    ctx.beginPath();ctx.arc(mx,my,11,0,7);
     ctx.fillStyle="#000";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2.5;ctx.stroke();
     ctx.fillStyle="#fff";ctx.font="900 13px sans-serif";
-    ctx.fillText(it.letter,it.point.x,it.point.y+1);
+    ctx.fillText(it.letter,mx,my+1);
   });
   ctx.restore();
   return h;
@@ -761,7 +771,7 @@ function renderLabel(car,paperMm){
     (sideH+capH)*2 + (frontH+capH) + (topH+capH) + 24*s +    /* diagram + garis */
     checklistH(bodyLines) + 14*s +                            /* cat/body */
     checklistH(mesinLines) + 14*s + checklistH(lainnyaLines) + /* mesin + lainnya */
-    (noteLines.length?noteLines.length*34*s+10*s:0) + 100*s);  /* catatan + kaki */
+    (noteLines.length?noteLines.length*34*s+10*s:0) + 170*s);  /* catatan + kaki */
   var cv=document.createElement("canvas");cv.width=W;cv.height=H;
   var ctx=cv.getContext("2d");
   ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);ctx.fillStyle="#000";ctx.strokeStyle="#000";
@@ -772,10 +782,10 @@ function renderLabel(car,paperMm){
     ctx.font=(bold?"800 ":"")+size+"px sans-serif";
     while(ctx.measureText(t).width>CW&&size>12){size-=2;ctx.font=(bold?"800 ":"")+size+"px sans-serif";}
     ctx.textAlign=align||"left";ctx.fillText(t,align==="center"?W/2:M,y);y+=px*s*1.18;}
-  function rule(){ctx.lineWidth=3*s;ctx.beginPath();ctx.moveTo(M,y);ctx.lineTo(W-M,y);ctx.stroke();y+=14*s;}
+  function rule(){y+=8*s;ctx.lineWidth=3*s;ctx.beginPath();ctx.moveTo(M,y);ctx.lineTo(W-M,y);ctx.stroke();y+=30*s;}
   function caption(t){ctx.font="800 "+Math.round(24*s)+"px sans-serif";ctx.textAlign="center";
     ctx.fillText(t,W/2,y+24*s);y+=capH;}
-  text("M O B I L   M A S U K",27,true,"center");
+  text("M O B I L   M A S U K",27,true,"center");y+=30*s;
   text((car.plat||"TANPA PLAT").toUpperCase(),62,true,"center");
   text((car.mobil||"-")+(car.warna?" \u00B7 "+car.warna:""),30,true,"center");
   text(det.display,24,false,"center");
