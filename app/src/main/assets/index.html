@@ -102,8 +102,8 @@ function detectModel(text){
   else if(has("livina"))fam="livina";
   else if(has("avanza"))fam="avanza";
   else if(has("rush"))fam="rush";
-  else if(has("innova")||has("kijang"))fam="innova";
-  if(!fam)return{family:"generic",genIdx:1,genLabel:"Mobil umum",known:false,needYear:false,year:year,display:"Mobil umum"};
+  else if(has("innova")||has("kijang")||has("zenix"))fam="innova";
+  if(!fam)return{family:"generic",genIdx:1,genLabel:"Mobil umum",known:false,needYear:false,year:year,display:"Mobil umum",template:GENERIC_TEMPLATE};
   var gens={
     livina:[["Grand Livina lama (sebelum 2013)",2012],["Grand Livina facelift (2013-2018)",2018],["Livina All New (2019 ke atas)",9999]],
     avanza:[["Avanza lama (2004-2011)",2011],["Avanza (2012-2014)",2014],["Grand Avanza (2015-2021)",2021],["Avanza baru (2022 ke atas)",9999]],
@@ -119,16 +119,19 @@ function detectModel(text){
   var needYear=genIdx===null;
   if(needYear)genIdx=fam==="avanza"?2:1; /* generasi umum/tengah */
   var label=gens[genIdx][0];
+  var protoText=String(text||"");
+  if(fam==="innova"&&!/innova/i.test(protoText))protoText+=" innova";
   return{family:fam,genIdx:genIdx,genLabel:label,known:true,needYear:needYear,year:year,
-    display:(aliasNote?aliasNote+" \u00B7 ":"")+label};
+    display:(aliasNote?aliasNote+" \u00B7 ":"")+label,
+    template:detectCarTemplateProto(protoText).template};
 }
 
 function letterFor(i){var s="";i=i+1;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;}
-function uOf(pt){ /* 0=depan,1=belakang untuk urutan huruf */
-  if(pt.view==="kanan")return 1-pt.x/400;
-  if(pt.view==="depan")return pt.x/300;      /* kiri ke kanan */
-  if(pt.view==="belakang")return pt.x/300;
-  return pt.x/400; /* kiri & atas: depan di kiri */
+function uOf(pt){ /* 0=depan,1=belakang untuk urutan huruf, ruang 640x300 prototype */
+  if(pt.view==="kanan")return 1-pt.x/640;
+  if(pt.view==="atas")return pt.y/300; /* depan di atas */
+  if(pt.view==="depan"||pt.view==="belakang")return pt.x/640;
+  return pt.x/640; /* kiri: depan di kiri */
 }
 function sortedWork(car){
   var items=[];
@@ -192,191 +195,829 @@ function pointInPoly(x,y,pts){
 function polyArea(pts){var a=0;for(var i=0,j=pts.length-1;i<pts.length;j=i++)a+=(pts[j][0]+pts[i][0])*(pts[j][1]-pts[i][1]);return Math.abs(a/2);}
 function centroid(pts){var x=0,y=0;pts.forEach(function(p){x+=p[0];y+=p[1];});return{x:x/pts.length,y:y/pts.length};}
 
-/* ===== Geometri diagram (dipakai SVG layar + canvas label) =====
-   Proporsi beda nyata per model. Samping: 400x180, depan di kiri.
-   Depan/belakang: 300x190. Atas: 400x200, depan di kiri. */
-/* Proporsi dari referensi dimensi nyata (panjang x tinggi x wheelbase mm):
-   Livina 4510x1695 wb2775, Avanza 4190x1695 wb2655,
-   Rush 4435x1705 wb2685, Innova Reborn 4735x1795 wb2750.
-   Outline digambar vektor sendiri mengikuti siluet MPV/SUV aslinya:
-   kap pendek menurun, kaca depan landai, atap rata, kaca belakang landai,
-   overhang depan/belakang pendek. */
-var PROFILE={
-  livina:{roof:40,hoodY:94,noseY:110,bottom:140,ground:168,wr:27,wx1:86,wx2:315,cowl:108,roofF:164,roofR:316,tailX:384,tailY:76,hw:98,rw:78,topHalf:76},
-  avanza:{roof:38,hoodY:92,noseY:106,bottom:138,ground:168,wr:26,wx1:82,wx2:318,cowl:100,roofF:148,roofR:326,tailX:384,tailY:58,hw:94,rw:76,topHalf:74},
-  rush:{roof:36,hoodY:88,noseY:102,bottom:132,ground:168,wr:30,wx1:84,wx2:309,cowl:104,roofF:152,roofR:322,tailX:384,tailY:56,hw:98,rw:78,topHalf:76},
-  innova:{roof:42,hoodY:96,noseY:112,bottom:142,ground:168,wr:28,wx1:92,wx2:308,cowl:116,roofF:172,roofR:322,tailX:386,tailY:72,hw:104,rw:82,topHalf:82},
-  generic:{roof:40,hoodY:94,noseY:108,bottom:140,ground:168,wr:27,wx1:84,wx2:314,cowl:106,roofF:158,roofR:320,tailX:384,tailY:66,hw:98,rw:78,topHalf:76}
+/* ===== Geometri diagram: PORT dari prototype awal =====
+   Sumber: ts-spaces/sistem-bengkel-mobil/client/src/carTemplates.ts
+   (siluet per model/generasi Livina/Avanza/Rush/Innova + alias
+   Veloz/Terios/Xpander, ruang 640x300, panel 1-17) dan gaya
+   CarDiagram.tsx/Receipt.tsx. Jangan gambar ulang dari nol. */
+// Per-model 2D car templates, matched from the typed car name + year.
+//
+// The owner types e.g. "Livina XV 2019" or "Avanza G 2015" and the diagram
+// follows: model and generation are detected from the text, no menus.
+// Each template is an original line drawing generated from proportion
+// parameters (roof height, windshield slope, wheelbase, ground clearance,
+// light/grille styles) in the same 640x300 space and with the same numbered
+// panels 1-17 in every view, so panel jobs and A/B/C spot markers keep
+// working unchanged across templates and on the printed label.
+//
+// Covered so far (the test set): Livina, Avanza, Rush, Innova, each split by
+// generation because the shape changes by year. Veloz / Terios / Xpander
+// share the same body shell as Avanza / Rush / All New Livina and map onto
+// those drawings. Anything else falls back to the generic drawing.
+
+
+const SIDE = {
+    noseX: 36, tailX: 578, bf: 98, df: 212, ds: 336, q: 446, br: 552,
+    fx: 140, rx: 500, wheelR: 36, yBot: 236, sillY: 216, beltY: 138,
+    roofY: 58, wsTopX: 258, roofRearX: 482, qTopY: 96, tailBeltY: 152,
+    tailTopY: 132, noseY: 150, qGlassEndX: 506,
+    light: "swept", tail: "horizontal",
+    roofRail: false, cladding: false, spoiler: false, sculpt: false,
 };
-function curve(pts,seg){ /* Catmull-Rom sampling, garis halus bukan patah-patah */
-  seg=seg||6;var out=[];
-  for(var i=0;i<pts.length-1;i++){
-    var p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
-    for(var j=0;j<seg;j++){var t=j/seg,t2=t*t,t3=t2*t;
-      out.push([0.5*((2*p1[0])+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),
-                0.5*((2*p1[1])+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)]);}
-  }
-  out.push(pts[pts.length-1]);return out;
+const FRONT = {
+    halfW: 176, roofHalfW: 116, roofY: 56, hoodY: 150, bumperTopY: 198,
+    bumperBotY: 256, mirrorY: 118, light: "swept", grille: "wide", fog: false,
+};
+const REAR = {
+    halfW: 176, roofHalfW: 116, roofY: 56, glassBotY: 144, bumperTopY: 206,
+    bumperBotY: 256, tail: "horizontal", spare: false, lightBar: false,
+};
+const TOP = {
+    halfW: 106, cabinHalfW: 80, kapHalfW: 88, frontY: 20, kapFrontY: 50,
+    kapRearY: 108, cabinFrontY: 132, doorSplitY: 188, cabinRearY: 206,
+    rearDoorRearY: 234, bagasiRearY: 262, rearY: 290,
+    wheelFrontY: 80, wheelRearY: 234,
+};
+function tpl(id, name, years, side, front, rear, top) {
+    return {
+        id,
+        name,
+        years,
+        side: { ...SIDE, ...side },
+        front: { ...FRONT, ...front },
+        rear: { ...REAR, ...rear },
+        top: { ...TOP, ...top },
+    };
 }
-function archPts(cx,cy,r){var p=[];for(var a=0;a<=180;a+=12){var rad=a*Math.PI/180;p.push([cx+r*Math.cos(rad),cy-r*Math.sin(rad)]);}return p;}
-function wheelDetails(cx,cy,r){return[
-  {t:"circle",cx:cx,cy:cy,r:r,fill:"tire"},
-  {t:"circle",cx:cx,cy:cy,r:r*0.58,fill:"hub"},
-  {t:"circle",cx:cx,cy:cy,r:r*0.18,fill:"none"}];}
-function sideGeom(fam,gen,side){
-  var P=PROFILE[fam]||PROFILE.generic;
-  var roof=P.roof, belt=roof+50, bottom=142, ground=168;
-  var cy=ground-P.wr, archR=P.wr+6;
-  var L=(side==="kiri");
-  var fF=L?3:4,pD=L?5:6,pB=L?7:8,fB=L?9:10,sp=L?14:15,lis=L?16:17;
-  var noseX=20, tailX=382;
-  var cowl=P.cowl, roofF=P.roofF, roofR=P.roofR;
-  var doorFx=cowl+22, midX=doorFx+76, rearDoorEnd=midX+76;
-  /* siluet MPV membulat: bumper rata, kap menurun halus, kaca depan
-     landai, atap rata, ekor tegak membulat. Tanpa hidung lancip. */
-  var base=curve([[noseX+5,108],[36,97],[72,92],[cowl,89],
-    [(cowl+roofF)/2,(89+roof)/2-2],[roofF,roof+2],[(roofF+roofR)/2,roof],
-    [roofR,roof+2],[roofR+24,roof+15],[tailX-16,77],[tailX-3,93]])
-    .concat([[tailX,bottom-12],[tailX-9,bottom],[noseX+10,bottom],[noseX+1,bottom-11],[noseX+2,118]]);
-  /* Panel hanya area bodi di bawah garis kaca; kaca digambar sebagai
-     detail putih di atasnya, jadi arsir cat tidak pernah menutup kaca.
-     Bagasi (12) tidak ditampilkan di samping. lx/ly = posisi nomor
-     eksplisit di dalam panel supaya terbaca dan tidak bertumpuk. */
-  var panels=[
-    {id:11,lx:(roofF+roofR)/2,ly:roof+6,pts:[[roofF+4,roof+11],[roofF+16,roof+1],[roofR-10,roof+1],[roofR+4,roof+11]]},
-    {id:2,lx:88,ly:97,pts:curve([[30,97],[72,91],[cowl+4,88],[doorFx-4,belt-2],[52,belt-2],[32,104]]).concat([[30,97]])},
-    {id:1,lx:37,ly:128,pts:[[noseX+3,112],[54,110],[54,bottom],[noseX+10,bottom],[noseX+1,bottom-11],[noseX+2,120]]},
-    {id:fF,lx:62,ly:101,pts:[[54,belt-2],[doorFx,belt-2],[doorFx,bottom],[P.wx1+archR,bottom],[P.wx1+archR,cy]].concat(archPts(P.wx1,cy,archR)).concat([[P.wx1-archR,bottom],[54,bottom]])},
-    {id:pD,lx:(doorFx+midX)/2,ly:114,pts:[[doorFx,belt],[midX,belt],[midX,bottom-10],[doorFx,bottom-10]]},
-    {id:pB,lx:(midX+rearDoorEnd)/2,ly:114,pts:[[midX,belt],[rearDoorEnd,belt],[rearDoorEnd,bottom-10],[midX,bottom-10]]},
-    {id:fB,lx:rearDoorEnd+48,ly:102,pts:[[rearDoorEnd,belt],[tailX-30,belt+4],[tailX-30,bottom],[P.wx2+archR,bottom],[P.wx2+archR,cy]].concat(archPts(P.wx2,cy,archR)).concat([[P.wx2-archR,bottom],[rearDoorEnd,bottom],[rearDoorEnd,bottom-10]])},
-    {id:13,lx:tailX-15,ly:124,pts:[[tailX-30,belt+4],[tailX-2,belt+8],[tailX,bottom-12],[tailX-9,bottom],[tailX-30,bottom]]},
-    {id:lis,lx:(doorFx+rearDoorEnd)/2,ly:bottom-4,pts:[[doorFx,bottom-10],[rearDoorEnd,bottom-10],[rearDoorEnd,bottom],[doorFx,bottom]]},
-    {id:sp,lx:doorFx-9,ly:belt-9,pts:curve([[doorFx-20,belt-16],[doorFx+2,belt-17],[doorFx+4,belt-4],[doorFx-16,belt-2],[doorFx-20,belt-8]]).concat([[doorFx-20,belt-16]])}
-  ];
-  var det=[];
-  /* kaca samping utuh: kaca depan, pintu depan, pintu belakang, quarter */
-  det.push({t:"poly",fill:"window",pts:curve([[cowl+2,86],[roofF+10,roof+11],[doorFx+8,belt-2],[doorFx-14,belt-2]]).concat([[cowl+2,86]])});
-  det.push({t:"poly",fill:"window",pts:[[doorFx+12,belt-2],[roofF+24,roof+11],[midX-6,roof+11],[midX-6,belt-2]]});
-  det.push({t:"poly",fill:"window",pts:[[midX+6,belt-2],[midX+6,roof+11],[rearDoorEnd-8,roof+11],[rearDoorEnd+2,belt-2]]});
-  det.push({t:"poly",fill:"window",pts:curve([[rearDoorEnd+12,belt-2],[roofR+6,roof+11],[roofR+30,roof+22],[tailX-34,80],[tailX-44,belt-2]]).concat([[rearDoorEnd+12,belt-2]])});
-  det.push({t:"line",pts:[[doorFx-16,belt-2],[doorFx-2,belt+4]]}); /* tangkai spion nempel bodi */
-  det.push({t:"line",pts:[[midX-26,belt+11],[midX-11,belt+11]]}); /* handle pintu depan */
-  det.push({t:"line",pts:[[rearDoorEnd-26,belt+11],[rearDoorEnd-11,belt+11]]}); /* handle belakang */
-  det.push({t:"line",pts:curve([[56,belt+24],[170,belt+20],[300,belt+22],[tailX-32,belt+26]])}); /* garis bodi */
-  det.push({t:"poly",fill:"lamp",pts:curve([[noseX+4,102],[50,97],[54,106],[noseX+8,110]]).concat([[noseX+4,102]])}); /* lampu depan */
-  det.push({t:"poly",fill:"lamp",pts:curve([[tailX-28,belt+2],[tailX-3,belt+6],[tailX-3,belt+17],[tailX-27,belt+15]]).concat([[tailX-28,belt+2]])}); /* lampu belakang */
-  if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(tailX-6,belt+38,21));
-  if(fam==="rush"&&gen>=1)det.push({t:"line",pts:curve([[roofF+18,roof-4],[roofR-12,roof-4]])});
-  det=det.concat(wheelDetails(P.wx1,cy,P.wr)).concat(wheelDetails(P.wx2,cy,P.wr));
-  det.push({t:"line",pts:[[10,ground+3],[392,ground+3]]});
-  if(side==="kanan"){
-    base=base.map(function(q){return[400-q[0],q[1]];});
-    panels.forEach(function(p){p.pts=p.pts.map(function(q){return[400-q[0],q[1]];});if(p.lx!==undefined)p.lx=400-p.lx;});
-    det.forEach(function(d){
-      if(d.pts)d.pts=d.pts.map(function(q){return[400-q[0],q[1]];});
-      if(d.cx!==undefined)d.cx=400-d.cx;
-    });
-  }
-  return{w:400,h:180,base:base,panels:panels,details:det};
+var GENERIC_TEMPLATE = tpl("generic", "Gambar umum", "", {}, {}, {}, {});
+const TEMPLATES = {
+    // ---------------------------------------------------------- Livina ----
+    "livina-grand-awal": tpl("livina-grand-awal", "Nissan Grand Livina", "2006–2012", {
+        df: 214, ds: 340, q: 456, br: 556, fx: 132, rx: 508, wheelR: 35,
+        yBot: 238, sillY: 218, beltY: 140, roofY: 64, wsTopX: 278,
+        roofRearX: 492, qTopY: 104, tailBeltY: 154, tailTopY: 140,
+        noseY: 156, qGlassEndX: 500, light: "swept", tail: "horizontal",
+    }, { halfW: 172, roofHalfW: 112, roofY: 62, hoodY: 154, bumperTopY: 200, mirrorY: 122, grille: "small" }, { halfW: 172, roofHalfW: 112, roofY: 62, glassBotY: 146, bumperTopY: 208 }, {
+        halfW: 102, cabinHalfW: 76, kapHalfW: 84, kapFrontY: 48, kapRearY: 116,
+        cabinFrontY: 138, doorSplitY: 192, cabinRearY: 212, rearDoorRearY: 238,
+        bagasiRearY: 264, wheelFrontY: 76, wheelRearY: 238,
+    }),
+    "livina-grand-facelift": tpl("livina-grand-facelift", "Nissan Grand Livina", "2013–2018", {
+        df: 214, ds: 340, q: 456, br: 556, fx: 132, rx: 508, wheelR: 35,
+        yBot: 238, sillY: 218, beltY: 140, roofY: 64, wsTopX: 278,
+        roofRearX: 492, qTopY: 104, tailBeltY: 154, tailTopY: 140,
+        noseY: 156, qGlassEndX: 500, light: "swept", tail: "horizontal",
+        sculpt: true,
+    }, { halfW: 172, roofHalfW: 112, roofY: 62, hoodY: 154, bumperTopY: 200, mirrorY: 122, grille: "wide", fog: true }, { halfW: 172, roofHalfW: 112, roofY: 62, glassBotY: 146, bumperTopY: 208 }, {
+        halfW: 102, cabinHalfW: 76, kapHalfW: 84, kapFrontY: 48, kapRearY: 116,
+        cabinFrontY: 138, doorSplitY: 192, cabinRearY: 212, rearDoorRearY: 238,
+        bagasiRearY: 264, wheelFrontY: 76, wheelRearY: 238,
+    }),
+    "livina-allnew": tpl("livina-allnew", "Nissan All New Livina", "2019–sekarang", {
+        df: 212, ds: 338, q: 452, br: 554, fx: 138, rx: 504, wheelR: 38,
+        yBot: 232, sillY: 210, beltY: 136, roofY: 56, wsTopX: 266,
+        roofRearX: 488, qTopY: 100, tailBeltY: 150, tailTopY: 134,
+        noseY: 148, qGlassEndX: 498, light: "drl", tail: "slim",
+        cladding: true, spoiler: true, sculpt: true,
+    }, { halfW: 178, roofHalfW: 116, roofY: 56, hoodY: 150, bumperTopY: 198, light: "drl", grille: "big", fog: true }, { halfW: 178, roofHalfW: 116, roofY: 56, glassBotY: 144, bumperTopY: 206, tail: "slim" }, {
+        kapRearY: 110, cabinFrontY: 134, doorSplitY: 190, cabinRearY: 210,
+        rearDoorRearY: 236, wheelFrontY: 78, wheelRearY: 236,
+    }),
+    // ---------------------------------------------------------- Avanza ----
+    "avanza-awal": tpl("avanza-awal", "Toyota Avanza", "2004–2011", {
+        bf: 92, df: 202, ds: 322, q: 436, br: 540, tailX: 566, fx: 142,
+        rx: 478, wheelR: 35, yBot: 234, sillY: 214, beltY: 132, roofY: 50,
+        wsTopX: 244, roofRearX: 512, qTopY: 92, tailBeltY: 146,
+        tailTopY: 122, noseY: 150, qGlassEndX: 522,
+        light: "boxy", tail: "vertical",
+    }, { halfW: 164, roofHalfW: 108, roofY: 48, hoodY: 142, bumperTopY: 194, mirrorY: 110, light: "boxy", grille: "small" }, { halfW: 164, roofHalfW: 108, roofY: 48, glassBotY: 138, bumperTopY: 202, tail: "vertical" }, {
+        halfW: 100, cabinHalfW: 76, kapHalfW: 82, kapFrontY: 46, kapRearY: 92,
+        cabinFrontY: 118, doorSplitY: 178, cabinRearY: 200, rearDoorRearY: 230,
+        bagasiRearY: 260, wheelFrontY: 72, wheelRearY: 228,
+    }),
+    "avanza-2012": tpl("avanza-2012", "Toyota Avanza", "2012–2014", {
+        df: 206, ds: 332, q: 444, br: 550, fx: 140, rx: 496, wheelR: 36,
+        beltY: 136, roofY: 56, wsTopX: 258, roofRearX: 504, qTopY: 98,
+        tailBeltY: 150, tailTopY: 128, noseY: 150, qGlassEndX: 514,
+        light: "swept", tail: "vertical",
+    }, { halfW: 172, roofHalfW: 112, grille: "small" }, { halfW: 172, roofHalfW: 112, tail: "vertical" }, {
+        halfW: 103, cabinHalfW: 78, kapHalfW: 86, kapRearY: 104,
+        cabinFrontY: 128, doorSplitY: 186, cabinRearY: 206,
+        wheelFrontY: 76, wheelRearY: 234,
+    }),
+    "avanza-2015": tpl("avanza-2015", "Toyota Avanza", "2015–2021", {
+        df: 206, ds: 332, q: 444, br: 550, fx: 140, rx: 496, wheelR: 36,
+        beltY: 136, roofY: 56, wsTopX: 258, roofRearX: 504, qTopY: 98,
+        tailBeltY: 150, tailTopY: 128, noseY: 150, qGlassEndX: 514,
+        light: "swept", tail: "vertical", sculpt: true,
+    }, { halfW: 172, roofHalfW: 112, grille: "big", fog: true }, { halfW: 172, roofHalfW: 112, tail: "vertical" }, {
+        halfW: 103, cabinHalfW: 78, kapHalfW: 86, kapRearY: 104,
+        cabinFrontY: 128, doorSplitY: 186, cabinRearY: 206,
+        wheelFrontY: 76, wheelRearY: 234,
+    }),
+    "avanza-2022": tpl("avanza-2022", "Toyota Avanza", "2022–sekarang", {
+        df: 220, ds: 346, q: 458, br: 558, fx: 146, rx: 512, wheelR: 37,
+        beltY: 138, roofY: 60, wsTopX: 276, roofRearX: 510, qTopY: 102,
+        tailBeltY: 152, tailTopY: 134, noseY: 152, qGlassEndX: 520,
+        light: "slim", tail: "slim", spoiler: true, sculpt: true,
+    }, { halfW: 176, roofHalfW: 114, roofY: 60, hoodY: 152, bumperTopY: 200, light: "slim", grille: "slim", fog: true }, { halfW: 176, roofHalfW: 114, roofY: 60, glassBotY: 146, bumperTopY: 208, tail: "slim", lightBar: true }, {
+        halfW: 105, cabinHalfW: 79, kapHalfW: 87, kapRearY: 112,
+        cabinFrontY: 134, doorSplitY: 192, cabinRearY: 212, rearDoorRearY: 238,
+        bagasiRearY: 264, wheelFrontY: 80, wheelRearY: 238,
+    }),
+    // ------------------------------------------------------------ Rush ----
+    "rush-awal": tpl("rush-awal", "Toyota Rush", "2006–2017", {
+        bf: 96, df: 208, ds: 328, q: 432, br: 532, tailX: 560, fx: 144,
+        rx: 474, wheelR: 40, yBot: 226, sillY: 204, beltY: 130, roofY: 48,
+        wsTopX: 250, roofRearX: 492, qTopY: 90, tailBeltY: 144,
+        tailTopY: 118, noseY: 142, qGlassEndX: 502,
+        light: "boxy", tail: "vertical", roofRail: true,
+    }, { halfW: 170, roofHalfW: 110, roofY: 46, hoodY: 140, bumperTopY: 196, mirrorY: 108, light: "boxy", grille: "wide", fog: true }, { halfW: 170, roofHalfW: 110, roofY: 46, glassBotY: 136, bumperTopY: 204, tail: "vertical", spare: true }, {
+        halfW: 104, cabinHalfW: 78, kapHalfW: 86, kapFrontY: 48, kapRearY: 96,
+        cabinFrontY: 120, doorSplitY: 180, cabinRearY: 202, rearDoorRearY: 232,
+        bagasiRearY: 258, wheelFrontY: 74, wheelRearY: 230,
+    }),
+    "rush-2018": tpl("rush-2018", "Toyota Rush", "2018–sekarang", {
+        df: 214, ds: 338, q: 448, br: 548, fx: 142, rx: 500, wheelR: 40,
+        yBot: 224, sillY: 202, beltY: 134, roofY: 54, wsTopX: 262,
+        roofRearX: 500, qTopY: 96, tailBeltY: 148, tailTopY: 126,
+        noseY: 146, qGlassEndX: 510, light: "slim", tail: "slim",
+        roofRail: true, cladding: true, spoiler: true, sculpt: true,
+    }, { halfW: 178, roofHalfW: 114, roofY: 54, hoodY: 148, light: "slim", grille: "big", fog: true }, { halfW: 178, roofHalfW: 114, roofY: 54, glassBotY: 142, tail: "slim" }, {
+        halfW: 108, cabinHalfW: 82, kapHalfW: 90, kapRearY: 104,
+        cabinFrontY: 128, doorSplitY: 188, cabinRearY: 208, rearDoorRearY: 236,
+        wheelFrontY: 76, wheelRearY: 236,
+    }),
+    // ---------------------------------------------------------- Innova ----
+    "innova-awal": tpl("innova-awal", "Toyota Kijang Innova", "2004–2015", {
+        df: 214, ds: 344, q: 458, br: 558, fx: 142, rx: 506, wheelR: 37,
+        yBot: 234, sillY: 214, beltY: 134, roofY: 50, wsTopX: 262,
+        roofRearX: 516, qTopY: 94, tailBeltY: 150, tailTopY: 126,
+        noseY: 148, qGlassEndX: 530, light: "boxy", tail: "vertical",
+    }, { halfW: 180, roofHalfW: 120, roofY: 50, hoodY: 148, bumperTopY: 200, mirrorY: 114, light: "boxy", grille: "wide" }, { halfW: 180, roofHalfW: 120, roofY: 50, glassBotY: 142, bumperTopY: 208, tail: "vertical" }, {
+        halfW: 110, cabinHalfW: 84, kapHalfW: 92, kapRearY: 110,
+        cabinFrontY: 134, doorSplitY: 194, cabinRearY: 214, rearDoorRearY: 242,
+        bagasiRearY: 266, wheelFrontY: 78, wheelRearY: 242,
+    }),
+    "innova-reborn": tpl("innova-reborn", "Toyota Innova Reborn", "2016–2022", {
+        df: 220, ds: 350, q: 464, br: 562, fx: 144, rx: 514, wheelR: 38,
+        yBot: 234, sillY: 214, beltY: 136, roofY: 54, wsTopX: 272,
+        roofRearX: 524, qTopY: 98, tailBeltY: 152, tailTopY: 130,
+        noseY: 150, qGlassEndX: 534, light: "swept", tail: "vertical",
+        sculpt: true,
+    }, { halfW: 184, roofHalfW: 122, roofY: 54, hoodY: 150, bumperTopY: 202, grille: "big", fog: true }, { halfW: 184, roofHalfW: 122, roofY: 54, glassBotY: 144, bumperTopY: 210, tail: "vertical" }, {
+        halfW: 112, cabinHalfW: 85, kapHalfW: 93, kapRearY: 114,
+        cabinFrontY: 138, doorSplitY: 198, cabinRearY: 218, rearDoorRearY: 244,
+        bagasiRearY: 268, wheelFrontY: 80, wheelRearY: 244,
+    }),
+    "innova-zenix": tpl("innova-zenix", "Toyota Innova Zenix", "2023–sekarang", {
+        df: 224, ds: 352, q: 466, br: 562, fx: 148, rx: 516, wheelR: 39,
+        yBot: 230, sillY: 210, beltY: 138, roofY: 58, wsTopX: 280,
+        roofRearX: 518, qTopY: 102, tailBeltY: 152, tailTopY: 134,
+        noseY: 152, qGlassEndX: 530, light: "drl", tail: "slim",
+        cladding: true, sculpt: true,
+    }, { halfW: 184, roofHalfW: 120, roofY: 58, hoodY: 152, bumperTopY: 202, light: "drl", grille: "big", fog: true }, { halfW: 184, roofHalfW: 120, roofY: 58, glassBotY: 146, bumperTopY: 210, tail: "slim", lightBar: true }, {
+        halfW: 112, cabinHalfW: 84, kapHalfW: 92, kapRearY: 118,
+        cabinFrontY: 140, doorSplitY: 200, cabinRearY: 220, rearDoorRearY: 246,
+        bagasiRearY: 268, wheelFrontY: 82, wheelRearY: 246,
+    }),
+};
+function parseYear(text) {
+    var _a;
+    const full = text.match(/\b(19|20)\d{2}\b/);
+    if (full)
+        return Number(full[0]);
+    const short = (_a = text.match(/'(\d{2})\b/)) !== null && _a !== void 0 ? _a : text.match(/\bth(?:n|un)?\s*(\d{2})\b/);
+    if (short === null || short === void 0 ? void 0 : short[1]) {
+        const nn = Number(short[1]);
+        return nn <= 35 ? 2000 + nn : 1900 + nn;
+    }
+    return null;
 }
-function frontRearGeom(fam,gen,rear){
-  var P=PROFILE[fam]||PROFILE.generic,cx=150,ground=174;
-  var roofY=30,beltY=86,hoodY=102,bottom=150,hw=P.hw,rw=P.rw;
-  var panels,det=[];
-  var base=curve([[cx-hw,bottom],[cx-hw-2,hoodY+16],[cx-hw+6,beltY],[cx-rw-8,roofY+16],[cx-rw+16,roofY],
-    [cx+rw-16,roofY],[cx+rw+8,roofY+16],[cx+hw-6,beltY],[cx+hw+2,hoodY+16],[cx+hw,bottom],[cx-hw,bottom]]);
-  if(!rear){
-    panels=[
-      {id:11,lx:cx,ly:roofY+8,pts:curve([[cx-rw+2,roofY+13],[cx-rw+16,roofY],[cx+rw-16,roofY],[cx+rw-2,roofY+13]]).concat([[cx-rw+2,roofY+13]])},
-      {id:2,lx:cx,ly:96,pts:curve([[cx-rw+6,beltY],[cx+rw-6,beltY],[cx+hw-24,hoodY+8],[cx-hw+24,hoodY+8]]).concat([[cx-rw+6,beltY]])},
-      {id:3,lx:cx-hw+12,ly:132,pts:curve([[cx-hw,hoodY-4],[cx-hw+24,hoodY+8],[cx-hw+24,bottom-26],[cx-hw,bottom-24]]).concat([[cx-hw,hoodY-4]])},
-      {id:4,lx:cx+hw-12,ly:132,pts:curve([[cx+hw,hoodY-4],[cx+hw-24,hoodY+8],[cx+hw-24,bottom-26],[cx+hw,bottom-24]]).concat([[cx+hw,hoodY-4]])},
-      {id:1,lx:cx-hw+34,ly:bottom-13,pts:curve([[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-8,bottom+4],[cx-hw+8,bottom+4]]).concat([[cx-hw,bottom-26]])},
-      {id:14,lx:cx-hw-9,ly:beltY-6,pts:curve([[cx-hw-17,beltY-13],[cx-hw+1,beltY-11],[cx-hw+1,beltY+2],[cx-hw-15,beltY+1]]).concat([[cx-hw-17,beltY-13]])},
-      {id:15,lx:cx+hw+9,ly:beltY-6,pts:curve([[cx+hw+17,beltY-13],[cx+hw-1,beltY-11],[cx+hw-1,beltY+2],[cx+hw+15,beltY+1]]).concat([[cx+hw+17,beltY-13]])}
+const MODEL_RULES = [
+    {
+        keywords: ["zenix"],
+        firstYear: 2022,
+        generations: [{ until: Infinity, id: "innova-zenix" }],
+        defaultId: "innova-zenix",
+    },
+    {
+        keywords: ["livina"],
+        firstYear: 2006,
+        generations: [
+            { until: 2012, id: "livina-grand-awal" },
+            { until: 2018, id: "livina-grand-facelift" },
+            { until: Infinity, id: "livina-allnew" },
+        ],
+        defaultId: "livina-grand-facelift",
+        forceId: (text) => (text.includes("all new") ? "livina-allnew" : null),
+    },
+    {
+        keywords: ["xpander"],
+        firstYear: 2017,
+        generations: [{ until: Infinity, id: "livina-allnew" }],
+        defaultId: "livina-allnew",
+        nameFor: () => "Mitsubishi Xpander",
+        yearsFor: () => "2017–sekarang",
+    },
+    {
+        keywords: ["veloz"],
+        firstYear: 2011,
+        generations: [
+            { until: 2014, id: "avanza-2012" },
+            { until: 2021, id: "avanza-2015" },
+            { until: Infinity, id: "avanza-2022" },
+        ],
+        defaultId: "avanza-2015",
+        nameFor: (template) => template.id === "avanza-2022" ? "Toyota Veloz" : "Toyota Avanza Veloz",
+    },
+    {
+        keywords: ["avanza"],
+        firstYear: 2004,
+        generations: [
+            { until: 2011, id: "avanza-awal" },
+            { until: 2014, id: "avanza-2012" },
+            { until: 2021, id: "avanza-2015" },
+            { until: Infinity, id: "avanza-2022" },
+        ],
+        defaultId: "avanza-2015",
+        forceId: (text) => (text.includes("grand new") ? "avanza-2015" : null),
+    },
+    {
+        keywords: ["rush"],
+        firstYear: 2006,
+        generations: [
+            { until: 2017, id: "rush-awal" },
+            { until: Infinity, id: "rush-2018" },
+        ],
+        defaultId: "rush-2018",
+    },
+    {
+        keywords: ["terios"],
+        firstYear: 2006,
+        generations: [
+            { until: 2017, id: "rush-awal" },
+            { until: Infinity, id: "rush-2018" },
+        ],
+        defaultId: "rush-2018",
+        nameFor: () => "Daihatsu Terios",
+    },
+    {
+        keywords: ["innova"],
+        firstYear: 2004,
+        generations: [
+            { until: 2015, id: "innova-awal" },
+            { until: 2022, id: "innova-reborn" },
+            { until: Infinity, id: "innova-zenix" },
+        ],
+        defaultId: "innova-reborn",
+        forceId: (text) => (text.includes("reborn") ? "innova-reborn" : null),
+    },
+];
+function detectCarTemplateProto(carModel) {
+    var _a, _b, _c, _d, _e, _f, _g, _h;
+    const normalized = carModel.toLowerCase().replace(/[^a-z0-9']+/g, " ").trim();
+    const year = parseYear(normalized);
+    const rule = MODEL_RULES.find((candidate) => candidate.keywords.some((keyword) => normalized.includes(keyword)));
+    if (!rule) {
+        return { template: GENERIC_TEMPLATE, name: GENERIC_TEMPLATE.name, years: "", year, matched: false, note: null };
+    }
+    const forced = year == null ? (_a = rule.forceId) === null || _a === void 0 ? void 0 : _a.call(rule, normalized) : null;
+    const generation = year == null
+        ? undefined
+        : (_b = rule.generations.find((candidate) => year <= candidate.until)) !== null && _b !== void 0 ? _b : rule.generations[rule.generations.length - 1];
+    const templateId = (_c = forced !== null && forced !== void 0 ? forced : generation === null || generation === void 0 ? void 0 : generation.id) !== null && _c !== void 0 ? _c : rule.defaultId;
+    const template = (_d = TEMPLATES[templateId]) !== null && _d !== void 0 ? _d : GENERIC_TEMPLATE;
+    const clamped = year != null && (year < rule.firstYear || year > new Date().getFullYear() + 1);
+    return {
+        template,
+        name: (_f = (_e = rule.nameFor) === null || _e === void 0 ? void 0 : _e.call(rule, template)) !== null && _f !== void 0 ? _f : template.name,
+        years: (_h = (_g = rule.yearsFor) === null || _g === void 0 ? void 0 : _g.call(rule, template)) !== null && _h !== void 0 ? _h : template.years,
+        year,
+        matched: true,
+        note: year == null ? "no-year" : clamped ? "clamped" : null,
+    };
+}
+// ------------------------------------------------------------- shapes ----
+const n = (value) => Math.round(value * 10) / 10;
+function circle(cx, cy, r) {
+    return `M${n(cx - r)},${n(cy)} a${n(r)},${n(r)} 0 1,0 ${n(2 * r)},0 a${n(r)},${n(r)} 0 1,0 ${n(-2 * r)},0`;
+}
+function wheel(cx, cy, r) {
+    const shapes = [
+        { kind: "tire", d: circle(cx, cy, r) },
+        { kind: "hub", d: circle(cx, cy, r * 0.54) },
     ];
-    det.push({t:"poly",fill:"window",pts:curve([[cx-rw+10,roofY+15],[cx+rw-10,roofY+15],[cx+rw-2,beltY-2],[cx-rw+2,beltY-2]]).concat([[cx-rw+10,roofY+15]])});
-    var bigGrille=(fam==="innova")||(fam==="rush"&&gen>=1)||(fam==="avanza"&&gen>=2)||(fam==="livina"&&gen===2);
-    var gw=bigGrille?44:34,gh=bigGrille?22:15,gy=hoodY+10;
-    det.push({t:"rect",x:cx-gw,y:gy,w:gw*2,h:gh,fill:"grille"});
-    for(var i=1;i<=(bigGrille?3:2);i++)det.push({t:"line",pts:[[cx-gw+4,gy+gh*i/(bigGrille?4:3)],[cx+gw-4,gy+gh*i/(bigGrille?4:3)]]});
-    det.push({t:"poly",fill:"lamp",pts:curve([[cx-hw+4,hoodY+2],[cx-gw-10,hoodY-2],[cx-gw-6,hoodY+12],[cx-hw+14,hoodY+14]]).concat([[cx-hw+4,hoodY+2]])});
-    det.push({t:"poly",fill:"lamp",pts:curve([[cx+hw-4,hoodY+2],[cx+gw+10,hoodY-2],[cx+gw+6,hoodY+12],[cx+hw-14,hoodY+14]]).concat([[cx+hw-4,hoodY+2]])});
-    det.push({t:"rect",x:cx-24,y:bottom-22,w:48,h:15,fill:"none"});
-  }else{
-    panels=[
-      {id:11,lx:cx,ly:roofY+8,pts:curve([[cx-rw+2,roofY+13],[cx-rw+16,roofY],[cx+rw-16,roofY],[cx+rw-2,roofY+13]]).concat([[cx-rw+2,roofY+13]])},
-      {id:12,lx:cx,ly:97,pts:curve([[cx-rw+4,beltY-4],[cx+rw-4,beltY-4],[cx+hw-24,bottom-26],[cx-hw+24,bottom-26]]).concat([[cx-rw+4,beltY-4]])},
-      {id:9,lx:cx-hw+12,ly:112,pts:curve([[cx-hw,beltY-2],[cx-hw+24,bottom-26],[cx-hw,bottom-24]]).concat([[cx-hw,beltY-2]])},
-      {id:10,lx:cx+hw-12,ly:112,pts:curve([[cx+hw,beltY-2],[cx+hw-24,bottom-26],[cx+hw,bottom-24]]).concat([[cx+hw,beltY-2]])},
-      {id:13,lx:cx,ly:bottom-13,pts:curve([[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-8,bottom+4],[cx-hw+8,bottom+4]]).concat([[cx-hw,bottom-26]])}
+    for (const deg of [90, 162, 234, 306, 18]) {
+        const rad = (deg * Math.PI) / 180;
+        shapes.push({
+            kind: "line",
+            width: 3,
+            d: `M${n(cx)},${n(cy)} L${n(cx + Math.cos(rad) * r * 0.5)},${n(cy - Math.sin(rad) * r * 0.5)}`,
+        });
+    }
+    return shapes;
+}
+function sideShapes(p) {
+    const wsBaseX = p.df - 16;
+    const wheelCY = 272 - p.wheelR;
+    const archR = p.wheelR + 11;
+    const arch = (cx) => {
+        const dy = p.yBot - wheelCY;
+        const dx = Math.sqrt(Math.max(archR * archR - dy * dy, 100));
+        return {
+            kind: "line",
+            width: p.cladding ? 7 : 3,
+            d: `M${n(cx - dx)},${p.yBot} A${archR},${archR} 0 0 1 ${n(cx + dx)},${p.yBot}`,
+        };
+    };
+    const mx = p.df - 2;
+    const my = p.beltY - 22;
+    const panels = [
+        {
+            panelId: "quarter-kiri",
+            d: `M${p.q},${p.qTopY} L${p.br},${p.tailBeltY} L${p.br},${p.sillY} L${p.q},${p.sillY} Z`,
+            label: [(p.q + p.br) / 2, p.tailBeltY + 30],
+        },
+        {
+            panelId: "pintu-bagasi",
+            d: `M${p.q - 6},${p.roofY + 12} L${p.roofRearX + 14},${p.roofY + 6} L${p.tailX - 16},${p.tailTopY} L${p.tailX + 2},${p.tailTopY + 18} L${p.br},${p.tailBeltY} L${p.q},${p.qTopY} Z`,
+            label: [(p.roofRearX + p.tailX) / 2 - 6, (p.roofY + p.tailTopY) / 2 + 16],
+        },
+        {
+            panelId: "bumper-belakang",
+            d: `M${p.br},${p.tailBeltY} L${p.tailX + 2},${p.tailTopY + 18} Q${p.tailX + 26},${p.tailTopY + 24} ${p.tailX + 26},${p.tailBeltY + 34} L${p.tailX + 24},${p.yBot - 14} Q${p.tailX + 22},${p.yBot} ${p.tailX},${p.yBot} L${p.br},${p.yBot} Z`,
+            label: [p.br + 24, Math.min(p.tailBeltY + 56, p.yBot - 16)],
+        },
+        {
+            panelId: "fender-depan-kiri",
+            d: `M${p.bf},${p.beltY + 20} L${p.df},${p.beltY + 2} L${p.df},${p.yBot} L${p.bf},${p.yBot} Z`,
+            label: [(p.bf + p.df) / 2, p.beltY + 42],
+        },
+        {
+            panelId: "pintu-depan-kiri",
+            d: `M${wsBaseX},${p.beltY - 6} L${p.wsTopX},${p.roofY + 14} L${p.ds},${p.roofY + 12} L${p.ds},${p.sillY} L${p.df},${p.sillY} L${p.df - 4},${p.beltY + 8} Z`,
+            label: [(p.df + p.ds) / 2, p.sillY - 30],
+        },
+        {
+            panelId: "pintu-belakang-kiri",
+            d: `M${p.ds},${p.roofY + 12} L${p.q - 6},${p.roofY + 12} L${p.q},${p.sillY} L${p.ds},${p.sillY} Z`,
+            label: [(p.ds + p.q) / 2, p.sillY - 30],
+        },
+        {
+            panelId: "kap-mesin",
+            d: `M${p.noseX + 16},${p.noseY} Q${p.noseX + 4},${p.noseY - 8} ${p.noseX + 24},${p.noseY - 10} L${wsBaseX + 8},${p.beltY - 14} L${p.df},${p.beltY + 2} L${p.bf},${p.beltY + 20} L${p.noseX + 28},${p.noseY + 10} Q${p.noseX + 14},${p.noseY + 6} ${p.noseX + 16},${p.noseY} Z`,
+            label: [p.df - 48, p.beltY - 2],
+        },
+        {
+            panelId: "bumper-depan",
+            d: `M${p.noseX},${p.noseY + 16} L${p.bf},${p.beltY + 20} L${p.bf},${p.yBot} L${p.noseX + 18},${p.yBot} Q${p.noseX},${p.yBot - 2} ${p.noseX - 2},${p.yBot - 32} Q${p.noseX - 3},${p.noseY + 34} ${p.noseX},${p.noseY + 16} Z`,
+            label: [p.noseX + 30, p.light === "drl" ? p.yBot - 17 : (p.noseY + p.yBot) / 2 + 14],
+        },
+        {
+            panelId: "listplang-kiri",
+            d: `M${p.df},${p.sillY} L${p.br},${p.sillY} L${p.br},${p.yBot} L${p.df},${p.yBot} Z`,
+            label: [p.df + 86, p.sillY + 11],
+        },
+        {
+            panelId: "atap",
+            d: `M${p.wsTopX - 8},${p.roofY + 18} L${p.wsTopX + 12},${p.roofY} L${p.roofRearX},${p.roofY} L${p.roofRearX + 16},${p.roofY + 12} L${p.wsTopX + 4},${p.roofY + 14} Z`,
+            label: [(p.wsTopX + p.roofRearX) / 2, p.roofY + 8],
+        },
+        {
+            panelId: "spion-kiri",
+            d: `M${mx},${my} Q${mx - 24},${my - 8} ${mx - 30},${my + 5} Q${mx - 33},${my + 21} ${mx - 16},${my + 25} L${mx + 4},${my + 23} Q${mx + 9},${my + 9} ${mx},${my} Z`,
+            label: [mx - 14, my - 13],
+        },
     ];
-    det.push({t:"poly",fill:"window",pts:curve([[cx-rw+12,roofY+15],[cx+rw-12,roofY+15],[cx+rw-6,beltY-6],[cx-rw+6,beltY-6]]).concat([[cx-rw+12,roofY+15]])});
-    det.push({t:"poly",fill:"lamp",pts:curve([[cx-hw+4,beltY+2],[cx-hw+40,beltY+6],[cx-hw+38,beltY+19],[cx-hw+6,beltY+17]]).concat([[cx-hw+4,beltY+2]])});
-    det.push({t:"poly",fill:"lamp",pts:curve([[cx+hw-4,beltY+2],[cx+hw-40,beltY+6],[cx+hw-38,beltY+19],[cx+hw-6,beltY+17]]).concat([[cx+hw-4,beltY+2]])});
-    if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(cx,beltY+34,30));
-    else det.push({t:"rect",x:cx-24,y:bottom-46,w:48,h:15,fill:"none"});
-  }
-  det.push({t:"rect",x:cx-hw+6,y:bottom-4,w:22,h:ground-bottom+6,fill:"tire"});
-  det.push({t:"rect",x:cx+hw-28,y:bottom-4,w:22,h:ground-bottom+6,fill:"tire"});
-  det.push({t:"line",pts:[[20,ground+3],[280,ground+3]]});
-  return{w:300,h:190,base:base,panels:panels,details:det};
+    const decor = [
+        {
+            kind: "glass",
+            d: `M${p.wsTopX + 7},${p.roofY + 25} L${p.ds - 10},${p.roofY + 23} L${p.ds - 10},${p.beltY} L${p.df + 14},${p.beltY} Q${p.df + 20},${p.beltY - 34} ${p.wsTopX + 7},${p.roofY + 25} Z`,
+        },
+        {
+            kind: "glass",
+            d: `M${p.ds + 10},${p.roofY + 23} L${p.q - 18},${p.roofY + 23} L${p.q - 9},${p.beltY} L${p.ds + 10},${p.beltY} Z`,
+        },
+    ];
+    if (p.qGlassEndX > p.q + 36) {
+        decor.push({
+            kind: "glass",
+            d: `M${p.q + 5},${p.roofY + 27} L${p.q + 36},${p.roofY + 31} L${p.qGlassEndX},${p.beltY} L${p.q + 5},${p.beltY} Z`,
+        });
+    }
+    if (p.light === "swept") {
+        decor.push({
+            kind: "light",
+            d: `M${p.noseX + 3},${p.noseY + 9} L${p.bf + 2},${p.beltY + 15} L${p.bf + 6},${p.beltY + 28} L${p.noseX + 7},${p.noseY + 27} Q${p.noseX + 1},${p.noseY + 18} ${p.noseX + 3},${p.noseY + 9} Z`,
+        });
+    }
+    else if (p.light === "boxy") {
+        decor.push({
+            kind: "light",
+            d: `M${p.noseX + 3},${p.noseY + 7} L${p.bf - 16},${p.noseY + 3} L${p.bf - 12},${p.noseY + 25} L${p.noseX + 5},${p.noseY + 29} Q${p.noseX + 1},${p.noseY + 18} ${p.noseX + 3},${p.noseY + 7} Z`,
+        });
+    }
+    else if (p.light === "slim") {
+        decor.push({
+            kind: "light",
+            d: `M${p.noseX + 3},${p.noseY + 11} L${p.bf + 4},${p.beltY + 17} L${p.bf + 6},${p.beltY + 26} L${p.noseX + 6},${p.noseY + 24} Q${p.noseX + 1},${p.noseY + 17} ${p.noseX + 3},${p.noseY + 11} Z`,
+        });
+    }
+    else {
+        decor.push({
+            kind: "light",
+            d: `M${p.noseX + 4},${p.noseY + 2} L${p.bf + 2},${p.beltY + 8} L${p.bf + 4},${p.beltY + 16} L${p.noseX + 6},${p.noseY + 11} Z`,
+        }, {
+            kind: "light",
+            d: `M${p.noseX + 8},${p.noseY + 30} L${p.bf - 6},${p.noseY + 34} L${p.bf - 2},${p.noseY + 52} L${p.noseX + 12},${p.noseY + 50} Q${p.noseX + 4},${p.noseY + 40} ${p.noseX + 8},${p.noseY + 30} Z`,
+        });
+    }
+    if (p.tail === "horizontal") {
+        decor.push({
+            kind: "tail",
+            d: `M${p.br + 14},${p.tailBeltY - 4} L${p.tailX + 10},${p.tailTopY + 18} L${p.tailX + 12},${p.tailBeltY + 12} L${p.br + 16},${p.tailBeltY + 10} Z`,
+        });
+    }
+    else if (p.tail === "vertical") {
+        decor.push({
+            kind: "tail",
+            d: `M${p.tailX - 14},${p.tailTopY + 20} L${p.tailX + 12},${p.tailTopY + 24} L${p.tailX + 14},${p.tailBeltY + 40} L${p.tailX - 10},${p.tailBeltY + 36} Z`,
+        });
+    }
+    else {
+        decor.push({
+            kind: "tail",
+            d: `M${p.br + 10},${p.tailBeltY - 8} L${p.tailX + 10},${p.tailTopY + 16} L${p.tailX + 12},${p.tailBeltY} L${p.br + 14},${p.tailBeltY - 2} Z`,
+        });
+    }
+    decor.push({ kind: "line", width: 2, d: `M${p.df + 10},${p.beltY + 18} L${p.br - 8},${p.tailBeltY - 6}` }, { kind: "line", width: 5, d: `M${p.ds - 34},${p.beltY + 22} L${p.ds - 12},${p.beltY + 22}` }, { kind: "line", width: 5, d: `M${p.q - 40},${p.beltY + 22} L${p.q - 18},${p.beltY + 22}` });
+    if (p.sculpt) {
+        decor.push({
+            kind: "line",
+            width: 2,
+            d: `M${p.df + 16},${p.sillY - 10} Q${(p.df + p.br) / 2},${p.sillY - 24} ${p.br - 34},${p.sillY - 12}`,
+        });
+    }
+    if (p.roofRail) {
+        decor.push({ kind: "line", width: 4, d: `M${p.wsTopX + 36},${p.roofY - 7} L${p.roofRearX - 18},${p.roofY - 7}` }, { kind: "line", width: 3, d: `M${p.wsTopX + 48},${p.roofY - 7} L${p.wsTopX + 48},${p.roofY}` }, { kind: "line", width: 3, d: `M${p.roofRearX - 30},${p.roofY - 7} L${p.roofRearX - 30},${p.roofY}` });
+    }
+    if (p.spoiler) {
+        decor.push({
+            kind: "dark",
+            d: `M${p.roofRearX - 6},${p.roofY + 4} L${p.roofRearX + 26},${p.roofY + 10} L${p.roofRearX + 22},${p.roofY + 17} L${p.roofRearX},${p.roofY + 13} Z`,
+        });
+    }
+    decor.push(arch(p.fx), arch(p.rx), ...wheel(p.fx, wheelCY, p.wheelR), ...wheel(p.rx, wheelCY, p.wheelR), { kind: "line", width: 2, dash: true, d: "M14,272 L626,272" });
+    return { panels, decor };
 }
-function topGeom(fam,gen){
-  var P=PROFILE[fam]||PROFILE.generic,cy=100,half=74,roofHalf=52;
-  var kapEnd=118,roofStart=152,roofEnd=312,bagStart=330,midX=232;
-  var base=curve([[22,cy-half+18],[38,cy-half+6],[110,cy-half+2],[320,cy-half+2],[374,cy-half+10],[386,cy-34],
-    [386,cy+34],[374,cy+half-10],[320,cy+half-2],[110,cy+half-2],[38,cy+half-6],[22,cy+half-18],[20,cy],[22,cy-half+18]]);
-  /* Partisi jelas: bumper | kap+fender | kaca depan | atap+pintu |
-     kaca belakang | bagasi+quarter | bumper. Nomor eksplisit, tidak
-     ada yang berhimpit; roda kecil di dalam garis bodi. */
-  var panels=[
-    {id:1,lx:29,ly:cy,pts:[[22,cy-half+14],[40,cy-half+7],[40,cy+half-7],[22,cy+half-14],[19,cy]]},
-    {id:2,lx:80,ly:cy,pts:[[40,cy-half+16],[kapEnd,cy-half+16],[kapEnd,cy+half-16],[40,cy+half-16]]},
-    {id:3,lx:52,ly:cy-half+8,pts:[[40,cy-half+3],[kapEnd,cy-half+3],[kapEnd,cy-half+16],[40,cy-half+16]]},
-    {id:4,lx:52,ly:cy+half-8,pts:[[40,cy+half-3],[kapEnd,cy+half-3],[kapEnd,cy+half-16],[40,cy+half-16]]},
-    {id:5,lx:192,ly:cy-half+8,pts:[[roofStart,cy-half+3],[midX,cy-half+3],[midX,cy-roofHalf],[roofStart,cy-roofHalf]]},
-    {id:6,lx:192,ly:cy+half-8,pts:[[roofStart,cy+half-3],[midX,cy+half-3],[midX,cy+roofHalf],[roofStart,cy+roofHalf]]},
-    {id:7,lx:262,ly:cy-half+8,pts:[[midX,cy-half+3],[roofEnd,cy-half+3],[roofEnd,cy-roofHalf],[midX,cy-roofHalf]]},
-    {id:8,lx:262,ly:cy+half-8,pts:[[midX,cy+half-3],[roofEnd,cy+half-3],[roofEnd,cy+roofHalf],[midX,cy+roofHalf]]},
-    {id:11,lx:232,ly:cy,pts:[[roofStart,cy-roofHalf],[roofEnd,cy-roofHalf],[roofEnd,cy+roofHalf],[roofStart,cy+roofHalf]]},
-    {id:9,lx:346,ly:cy-half+8,pts:[[bagStart,cy-half+3],[362,cy-half+3],[362,cy-roofHalf],[bagStart,cy-roofHalf]]},
-    {id:10,lx:346,ly:cy+half-8,pts:[[bagStart,cy+half-3],[362,cy+half-3],[362,cy+roofHalf],[bagStart,cy+roofHalf]]},
-    {id:12,lx:346,ly:cy,pts:[[bagStart,cy-roofHalf],[362,cy-roofHalf],[362,cy+roofHalf],[bagStart,cy+roofHalf]]},
-    {id:13,lx:374,ly:cy,pts:curve([[362,cy-half+6],[384,cy-half+16],[384,cy+half-16],[362,cy+half-6]]).concat([[362,cy-half+6]])},
-    {id:14,lx:128,ly:cy-half-6,pts:curve([[118,cy-half-13],[138,cy-half-13],[138,cy-half+1],[118,cy-half+1]]).concat([[118,cy-half-13]])},
-    {id:15,lx:128,ly:cy+half+6,pts:curve([[118,cy+half+13],[138,cy+half+13],[138,cy+half-1],[118,cy+half-1]]).concat([[118,cy+half+13]])}
-  ];
-  var det=[
-    {t:"poly",fill:"window",pts:[[kapEnd,cy-roofHalf-6],[roofStart,cy-roofHalf],[roofStart,cy+roofHalf],[kapEnd,cy+roofHalf+6]]},
-    {t:"poly",fill:"window",pts:[[roofEnd,cy-roofHalf],[bagStart,cy-roofHalf+4],[bagStart,cy+roofHalf-4],[roofEnd,cy+roofHalf]]},
-    {t:"line",pts:[[roofStart+10,cy-roofHalf+9],[roofEnd-10,cy-roofHalf+9]]},
-    {t:"line",pts:[[roofStart+10,cy+roofHalf-9],[roofEnd-10,cy+roofHalf-9]]},
-    {t:"rect",x:P.wx1-20,y:cy-half+1,w:40,h:9,fill:"tire"},
-    {t:"rect",x:P.wx1-20,y:cy+half-10,w:40,h:9,fill:"tire"},
-    {t:"rect",x:P.wx2-20,y:cy-half+1,w:40,h:9,fill:"tire"},
-    {t:"rect",x:P.wx2-20,y:cy+half-10,w:40,h:9,fill:"tire"}
-  ];
-  return{w:400,h:200,base:base,panels:panels,details:det};
+function frontShapes(p) {
+    const cx = 320;
+    const L = cx - p.halfW;
+    const R = cx + p.halfW;
+    const panels = [
+        {
+            panelId: "spion-kanan",
+            d: `M${L + 8},${p.mirrorY} Q${L - 34},${p.mirrorY - 10} ${L - 40},${p.mirrorY + 6} Q${L - 44},${p.mirrorY + 24} ${L - 22},${p.mirrorY + 29} L${L + 10},${p.mirrorY + 27} Z`,
+            label: [L - 18, p.mirrorY - 12],
+        },
+        {
+            panelId: "spion-kiri",
+            d: `M${R - 8},${p.mirrorY} Q${R + 34},${p.mirrorY - 10} ${R + 40},${p.mirrorY + 6} Q${R + 44},${p.mirrorY + 24} ${R + 22},${p.mirrorY + 29} L${R - 10},${p.mirrorY + 27} Z`,
+            label: [R + 18, p.mirrorY - 12],
+        },
+        {
+            panelId: "fender-depan-kanan",
+            d: `M${cx - p.roofHalfW - 22},${p.roofY + 28} L${L + 40},${p.hoodY} L${L + 24},${p.bumperTopY} L${L},${p.bumperTopY} Q${L - 5},${p.hoodY + 6} ${L + 18},${p.roofY + 52} Q${L + 38},${p.roofY + 32} ${cx - p.roofHalfW - 22},${p.roofY + 28} Z`,
+            label: [L + 22, p.hoodY + 20],
+        },
+        {
+            panelId: "fender-depan-kiri",
+            d: `M${cx + p.roofHalfW + 22},${p.roofY + 28} L${R - 40},${p.hoodY} L${R - 24},${p.bumperTopY} L${R},${p.bumperTopY} Q${R + 5},${p.hoodY + 6} ${R - 18},${p.roofY + 52} Q${R - 38},${p.roofY + 32} ${cx + p.roofHalfW + 22},${p.roofY + 28} Z`,
+            label: [R - 22, p.hoodY + 20],
+        },
+        {
+            panelId: "kap-mesin",
+            d: `M${L + 40},${p.hoodY} L${R - 40},${p.hoodY} L${R - 24},${p.bumperTopY} L${L + 24},${p.bumperTopY} Z`,
+            label: [cx - (p.grille === "big" ? 128 : 0), (p.hoodY + p.bumperTopY) / 2 + 6],
+        },
+        {
+            panelId: "bumper-depan",
+            d: `M${L},${p.bumperTopY} L${R},${p.bumperTopY} L${R + 2},${p.bumperBotY - 16} Q${R},${p.bumperBotY} ${R - 18},${p.bumperBotY} L${L + 18},${p.bumperBotY} Q${L},${p.bumperBotY} ${L - 2},${p.bumperBotY - 16} Z`,
+            label: [L + 80, p.bumperTopY + 32],
+        },
+        {
+            panelId: "atap",
+            d: `M${cx - p.roofHalfW},${p.roofY} L${cx + p.roofHalfW},${p.roofY} L${cx + p.roofHalfW + 22},${p.roofY + 28} L${cx - p.roofHalfW - 22},${p.roofY + 28} Z`,
+            label: [cx, p.roofY + 15],
+        },
+    ];
+    const decor = [
+        {
+            kind: "glass",
+            d: `M${cx - p.roofHalfW + 4},${p.roofY + 38} L${cx + p.roofHalfW - 4},${p.roofY + 38} L${R - 54},${p.hoodY - 8} L${L + 54},${p.hoodY - 8} Z`,
+        },
+        { kind: "line", width: 3, d: `M${cx - 72},${p.hoodY - 8} L${cx - 18},${p.hoodY - 26}` },
+        { kind: "line", width: 3, d: `M${cx + 72},${p.hoodY - 8} L${cx + 18},${p.hoodY - 26}` },
+    ];
+    if (p.grille === "small") {
+        decor.push({
+            kind: "dark",
+            d: `M${cx - 52},${p.bumperTopY + 6} L${cx + 52},${p.bumperTopY + 6} L${cx + 48},${p.bumperTopY + 24} L${cx - 48},${p.bumperTopY + 24} Z`,
+        });
+    }
+    else if (p.grille === "wide") {
+        decor.push({
+            kind: "dark",
+            d: `M${cx - 72},${p.hoodY + 24} L${cx + 72},${p.hoodY + 24} L${cx + 64},${p.bumperTopY + 18} L${cx - 64},${p.bumperTopY + 18} Z`,
+        });
+    }
+    else if (p.grille === "big") {
+        decor.push({
+            kind: "dark",
+            d: `M${cx - 80},${p.hoodY + 14} L${cx + 80},${p.hoodY + 14} L${cx + 70},${p.bumperTopY + 28} L${cx - 70},${p.bumperTopY + 28} Z`,
+        });
+    }
+    else {
+        decor.push({
+            kind: "dark",
+            d: `M${cx - 64},${p.bumperTopY - 8} L${cx + 64},${p.bumperTopY - 8} L${cx + 62},${p.bumperTopY + 6} L${cx - 62},${p.bumperTopY + 6} Z`,
+        });
+    }
+    if (p.grille === "wide" || p.grille === "big") {
+        const topY = p.grille === "big" ? p.hoodY + 14 : p.hoodY + 24;
+        const botY = p.grille === "big" ? p.bumperTopY + 28 : p.bumperTopY + 18;
+        for (const t of [0.38, 0.68]) {
+            const y = topY + (botY - topY) * t;
+            const half = (p.grille === "big" ? 76 : 68) - 8 * t;
+            decor.push({ kind: "line", width: 2, d: `M${n(cx - half)},${n(y)} L${n(cx + half)},${n(y)}` });
+        }
+    }
+    const lightPair = (left, right) => {
+        decor.push({ kind: "light", d: left }, { kind: "light", d: right });
+    };
+    if (p.light === "swept") {
+        lightPair(`M${L + 18},${p.bumperTopY - 15} L${cx - 68},${p.bumperTopY - 21} L${cx - 64},${p.bumperTopY - 2} L${L + 20},${p.bumperTopY} Z`, `M${R - 18},${p.bumperTopY - 15} L${cx + 68},${p.bumperTopY - 21} L${cx + 64},${p.bumperTopY - 2} L${R - 20},${p.bumperTopY} Z`);
+    }
+    else if (p.light === "boxy") {
+        lightPair(`M${L + 12},${p.hoodY + 16} L${cx - 78},${p.hoodY + 12} L${cx - 74},${p.bumperTopY - 4} L${L + 16},${p.bumperTopY - 2} Z`, `M${R - 12},${p.hoodY + 16} L${cx + 78},${p.hoodY + 12} L${cx + 74},${p.bumperTopY - 4} L${R - 16},${p.bumperTopY - 2} Z`);
+    }
+    else if (p.light === "slim") {
+        lightPair(`M${L + 18},${p.bumperTopY - 20} L${cx - 68},${p.bumperTopY - 24} L${cx - 64},${p.bumperTopY - 12} L${L + 20},${p.bumperTopY - 8} Z`, `M${R - 18},${p.bumperTopY - 20} L${cx + 68},${p.bumperTopY - 24} L${cx + 64},${p.bumperTopY - 12} L${R - 20},${p.bumperTopY - 8} Z`);
+    }
+    else {
+        lightPair(`M${L + 24},${p.hoodY + 8} L${cx - 62},${p.hoodY + 4} L${cx - 60},${p.hoodY + 14} L${L + 26},${p.hoodY + 18} Z`, `M${R - 24},${p.hoodY + 8} L${cx + 62},${p.hoodY + 4} L${cx + 60},${p.hoodY + 14} L${R - 26},${p.hoodY + 18} Z`);
+        lightPair(`M${L + 18},${p.bumperTopY + 10} L${L + 64},${p.bumperTopY + 12} L${L + 60},${p.bumperTopY + 30} L${L + 22},${p.bumperTopY + 28} Z`, `M${R - 18},${p.bumperTopY + 10} L${R - 64},${p.bumperTopY + 12} L${R - 60},${p.bumperTopY + 30} L${R - 22},${p.bumperTopY + 28} Z`);
+    }
+    if (p.fog) {
+        decor.push({ kind: "light", d: circle(L + 38, p.bumperTopY + 34, 9) }, { kind: "light", d: circle(R - 38, p.bumperTopY + 34, 9) });
+    }
+    decor.push({
+        kind: "plate",
+        d: `M${cx - 42},${p.bumperBotY - 24} L${cx + 42},${p.bumperBotY - 24} L${cx + 42},${p.bumperBotY - 4} L${cx - 42},${p.bumperBotY - 4} Z`,
+    }, { kind: "tire", d: `M${L + 8},${p.bumperBotY - 10} L${L + 52},${p.bumperBotY - 10} L${L + 52},272 L${L + 8},272 Z` }, { kind: "tire", d: `M${R - 52},${p.bumperBotY - 10} L${R - 8},${p.bumperBotY - 10} L${R - 8},272 L${R - 52},272 Z` }, { kind: "line", width: 2, dash: true, d: "M70,278 L570,278" });
+    return { panels, decor };
 }
-function geomFor(view,fam,gen){
-  if(view==="kiri"||view==="kanan")return sideGeom(fam,gen,view);
-  if(view==="depan")return frontRearGeom(fam,gen,false);
-  if(view==="belakang")return frontRearGeom(fam,gen,true);
-  return topGeom(fam,gen);
+function rearShapes(p) {
+    const cx = 320;
+    const L = cx - p.halfW;
+    const R = cx + p.halfW;
+    const panels = [
+        {
+            panelId: "quarter-kanan",
+            d: `M${cx - p.roofHalfW - 22},${p.roofY + 28} L${L + 40},${p.glassBotY} L${L + 24},${p.bumperTopY} L${L},${p.bumperTopY} Q${L - 5},${p.glassBotY + 6} ${L + 18},${p.roofY + 52} Q${L + 38},${p.roofY + 32} ${cx - p.roofHalfW - 22},${p.roofY + 28} Z`,
+            label: [L + 22, p.bumperTopY - 14],
+        },
+        {
+            panelId: "quarter-kiri",
+            d: `M${cx + p.roofHalfW + 22},${p.roofY + 28} L${R - 40},${p.glassBotY} L${R - 24},${p.bumperTopY} L${R},${p.bumperTopY} Q${R + 5},${p.glassBotY + 6} ${R - 18},${p.roofY + 52} Q${R - 38},${p.roofY + 32} ${cx + p.roofHalfW + 22},${p.roofY + 28} Z`,
+            label: [R - 22, p.bumperTopY - 14],
+        },
+        {
+            panelId: "pintu-bagasi",
+            d: `M${L + 40},${p.glassBotY} L${R - 40},${p.glassBotY} L${R - 24},${p.bumperTopY} L${L + 24},${p.bumperTopY} Z`,
+            label: p.spare
+                ? [cx - 104, p.bumperTopY - 16]
+                : p.tail === "vertical"
+                    ? [cx, p.bumperTopY - 18]
+                    : [cx - 98, p.bumperTopY - 18],
+        },
+        {
+            panelId: "bumper-belakang",
+            d: `M${L},${p.bumperTopY} L${R},${p.bumperTopY} L${R + 2},${p.bumperBotY - 16} Q${R},${p.bumperBotY} ${R - 18},${p.bumperBotY} L${L + 18},${p.bumperBotY} Q${L},${p.bumperBotY} ${L - 2},${p.bumperBotY - 16} Z`,
+            label: [p.spare ? R - 80 : L + 80, p.bumperTopY + 32],
+        },
+        {
+            panelId: "atap",
+            d: `M${cx - p.roofHalfW},${p.roofY} L${cx + p.roofHalfW},${p.roofY} L${cx + p.roofHalfW + 22},${p.roofY + 28} L${cx - p.roofHalfW - 22},${p.roofY + 28} Z`,
+            label: [cx, p.roofY + 15],
+        },
+    ];
+    const decor = [
+        {
+            kind: "glass",
+            d: `M${cx - p.roofHalfW + 2},${p.roofY + 38} L${cx + p.roofHalfW - 2},${p.roofY + 38} L${R - 56},${p.glassBotY - 8} L${L + 56},${p.glassBotY - 8} Z`,
+        },
+        { kind: "line", width: 3, d: `M${cx - 8},${p.glassBotY - 12} L${cx + 52},${p.glassBotY - 34}` },
+    ];
+    if (p.tail === "vertical") {
+        decor.push({ kind: "tail", d: `M${L + 10},${p.glassBotY + 4} L${L + 46},${p.glassBotY + 2} L${L + 42},${p.bumperTopY - 2} L${L + 14},${p.bumperTopY} Z` }, { kind: "tail", d: `M${R - 10},${p.glassBotY + 4} L${R - 46},${p.glassBotY + 2} L${R - 42},${p.bumperTopY - 2} L${R - 14},${p.bumperTopY} Z` });
+    }
+    else if (p.tail === "horizontal") {
+        decor.push({ kind: "tail", d: `M${L + 10},${p.glassBotY + 10} L${cx - 88},${p.glassBotY + 6} L${cx - 86},${p.glassBotY + 28} L${L + 14},${p.glassBotY + 30} Z` }, { kind: "tail", d: `M${R - 10},${p.glassBotY + 10} L${cx + 88},${p.glassBotY + 6} L${cx + 86},${p.glassBotY + 28} L${R - 14},${p.glassBotY + 30} Z` });
+    }
+    else {
+        const inner = p.lightBar ? 8 : 76;
+        decor.push({ kind: "tail", d: `M${L + 10},${p.glassBotY + 12} L${cx - inner},${p.glassBotY + 10} L${cx - inner},${p.glassBotY + 22} L${L + 14},${p.glassBotY + 24} Z` }, { kind: "tail", d: `M${R - 10},${p.glassBotY + 12} L${cx + inner},${p.glassBotY + 10} L${cx + inner},${p.glassBotY + 22} L${R - 14},${p.glassBotY + 24} Z` });
+    }
+    if (p.spare) {
+        const spareCY = (p.glassBotY + p.bumperTopY) / 2 + 4;
+        decor.push({ kind: "tire", d: circle(cx, spareCY, 56) }, { kind: "hub", d: circle(cx, spareCY, 30) }, { kind: "dark", d: circle(cx, spareCY, 9) }, {
+            kind: "plate",
+            d: `M${L + 24},${p.bumperTopY + 14} L${L + 108},${p.bumperTopY + 14} L${L + 108},${p.bumperTopY + 36} L${L + 24},${p.bumperTopY + 36} Z`,
+        });
+    }
+    else {
+        const plateY = p.tail === "vertical" ? p.glassBotY + 14 : p.glassBotY + 36;
+        decor.push({ kind: "line", width: 5, d: `M${cx - 24},${plateY - 8} L${cx + 24},${plateY - 8}` }, {
+            kind: "plate",
+            d: `M${cx - 42},${plateY} L${cx + 42},${plateY} L${cx + 42},${plateY + 24} L${cx - 42},${plateY + 24} Z`,
+        });
+    }
+    decor.push({ kind: "dark", d: circle(R - 52, p.bumperBotY + 6, 6) }, { kind: "tire", d: `M${L + 8},${p.bumperBotY - 10} L${L + 52},${p.bumperBotY - 10} L${L + 52},272 L${L + 8},272 Z` }, { kind: "tire", d: `M${R - 52},${p.bumperBotY - 10} L${R - 8},${p.bumperBotY - 10} L${R - 8},272 L${R - 52},272 Z` }, { kind: "line", width: 2, dash: true, d: "M70,278 L570,278" });
+    return { panels, decor };
+}
+function topShapes(template) {
+    const p = template.top;
+    const cx = 320;
+    const L = cx - p.halfW;
+    const R = cx + p.halfW;
+    const cL = cx - p.cabinHalfW;
+    const cR = cx + p.cabinHalfW;
+    const stripLabelX = (side) => cx + side * ((p.halfW + p.cabinHalfW) / 2);
+    const mirrorY = p.cabinFrontY - 8;
+    const panels = [
+        {
+            panelId: "fender-depan-kiri",
+            d: `M${L + 8},${p.kapFrontY} L${cx - p.kapHalfW},${p.kapFrontY} L${cL},${p.cabinFrontY} L${L},${p.cabinFrontY} Q${L - 4},${(p.kapFrontY + p.cabinFrontY) / 2} ${L + 8},${p.kapFrontY} Z`,
+            label: [stripLabelX(-1), (p.kapFrontY + p.cabinFrontY) / 2],
+        },
+        {
+            panelId: "fender-depan-kanan",
+            d: `M${R - 8},${p.kapFrontY} L${cx + p.kapHalfW},${p.kapFrontY} L${cR},${p.cabinFrontY} L${R},${p.cabinFrontY} Q${R + 4},${(p.kapFrontY + p.cabinFrontY) / 2} ${R - 8},${p.kapFrontY} Z`,
+            label: [stripLabelX(1), (p.kapFrontY + p.cabinFrontY) / 2],
+        },
+        {
+            panelId: "kap-mesin",
+            d: `M${cx - p.kapHalfW},${p.kapFrontY} L${cx + p.kapHalfW},${p.kapFrontY} L${cR},${p.kapRearY} L${cL},${p.kapRearY} Z`,
+            label: [cx, (p.kapFrontY + p.kapRearY) / 2],
+        },
+        {
+            panelId: "bumper-depan",
+            d: `M${cx - p.kapHalfW - 16},${p.frontY} L${cx + p.kapHalfW + 16},${p.frontY} Q${R},${p.frontY} ${R},${p.kapFrontY - 12} L${R},${p.kapFrontY} L${L},${p.kapFrontY} L${L},${p.kapFrontY - 12} Q${L},${p.frontY} ${cx - p.kapHalfW - 16},${p.frontY} Z`,
+            label: [cx, (p.frontY + p.kapFrontY) / 2],
+        },
+        {
+            panelId: "spion-kiri",
+            d: `M${L},${mirrorY} L${L - 34},${mirrorY - 6} Q${L - 46},${mirrorY - 6} ${L - 44},${mirrorY + 8} Q${L - 42},${mirrorY + 22} ${L - 28},${mirrorY + 22} L${L},${mirrorY + 16} Z`,
+            label: [L - 22, mirrorY - 16],
+        },
+        {
+            panelId: "spion-kanan",
+            d: `M${R},${mirrorY} L${R + 34},${mirrorY - 6} Q${R + 46},${mirrorY - 6} ${R + 44},${mirrorY + 8} Q${R + 42},${mirrorY + 22} ${R + 28},${mirrorY + 22} L${R},${mirrorY + 16} Z`,
+            label: [R + 22, mirrorY - 16],
+        },
+        {
+            panelId: "pintu-depan-kiri",
+            d: `M${L},${p.cabinFrontY} L${cL},${p.cabinFrontY} L${cL},${p.doorSplitY} L${L},${p.doorSplitY} Z`,
+            label: [stripLabelX(-1), (p.cabinFrontY + p.doorSplitY) / 2],
+        },
+        {
+            panelId: "pintu-depan-kanan",
+            d: `M${R},${p.cabinFrontY} L${cR},${p.cabinFrontY} L${cR},${p.doorSplitY} L${R},${p.doorSplitY} Z`,
+            label: [stripLabelX(1), (p.cabinFrontY + p.doorSplitY) / 2],
+        },
+        {
+            panelId: "atap",
+            d: `M${cL},${p.cabinFrontY} L${cR},${p.cabinFrontY} L${cR},${p.cabinRearY} L${cL},${p.cabinRearY} Z`,
+            label: [cx, (p.cabinFrontY + p.cabinRearY) / 2],
+        },
+        {
+            panelId: "pintu-belakang-kiri",
+            d: `M${L},${p.doorSplitY} L${cL},${p.doorSplitY} L${cL},${p.rearDoorRearY} L${L},${p.rearDoorRearY} Z`,
+            label: [stripLabelX(-1), (p.doorSplitY + p.rearDoorRearY) / 2],
+        },
+        {
+            panelId: "pintu-belakang-kanan",
+            d: `M${R},${p.doorSplitY} L${cR},${p.doorSplitY} L${cR},${p.rearDoorRearY} L${R},${p.rearDoorRearY} Z`,
+            label: [stripLabelX(1), (p.doorSplitY + p.rearDoorRearY) / 2],
+        },
+        {
+            panelId: "quarter-kiri",
+            d: `M${L},${p.rearDoorRearY} L${cL},${p.rearDoorRearY} L${cL},${p.bagasiRearY} L${L + 6},${p.bagasiRearY} Q${L - 2},${(p.rearDoorRearY + p.bagasiRearY) / 2} ${L},${p.rearDoorRearY} Z`,
+            label: [stripLabelX(-1), (p.rearDoorRearY + p.bagasiRearY) / 2],
+        },
+        {
+            panelId: "quarter-kanan",
+            d: `M${R},${p.rearDoorRearY} L${cR},${p.rearDoorRearY} L${cR},${p.bagasiRearY} L${R - 6},${p.bagasiRearY} Q${R + 2},${(p.rearDoorRearY + p.bagasiRearY) / 2} ${R},${p.rearDoorRearY} Z`,
+            label: [stripLabelX(1), (p.rearDoorRearY + p.bagasiRearY) / 2],
+        },
+        {
+            panelId: "pintu-bagasi",
+            d: `M${cL},${p.cabinRearY} L${cR},${p.cabinRearY} L${cR},${p.bagasiRearY} L${cL},${p.bagasiRearY} Z`,
+            label: [cx, p.bagasiRearY - 18],
+        },
+        {
+            panelId: "bumper-belakang",
+            d: `M${L},${p.bagasiRearY} L${R},${p.bagasiRearY} L${R},${p.rearY - 14} Q${R},${p.rearY} ${cx + p.kapHalfW + 16},${p.rearY} L${cx - p.kapHalfW - 16},${p.rearY} Q${L},${p.rearY} ${L},${p.rearY - 14} Z`,
+            label: [cx, (p.bagasiRearY + p.rearY) / 2],
+        },
+    ];
+    const lightH = template.side.light === "slim" || template.side.light === "drl" ? 10 : 16;
+    const tailH = template.side.tail === "vertical" ? 24 : template.side.tail === "slim" ? 10 : 16;
+    const tailW = template.side.tail === "vertical" ? 24 : 38;
+    const decor = [
+        { kind: "glass", d: `M${cL},${p.kapRearY} L${cR},${p.kapRearY} L${cR},${p.cabinFrontY} L${cL},${p.cabinFrontY} Z` },
+        { kind: "glass", d: `M${cL},${p.cabinRearY} L${cR},${p.cabinRearY} L${cR},${p.cabinRearY + 20} L${cL},${p.cabinRearY + 20} Z` },
+        { kind: "light", d: `M${L + 8},${p.frontY + 4} L${L + 46},${p.frontY + 4} L${L + 46},${p.frontY + 4 + lightH} L${L + 8},${p.frontY + 4 + lightH} Z` },
+        { kind: "light", d: `M${R - 46},${p.frontY + 4} L${R - 8},${p.frontY + 4} L${R - 8},${p.frontY + 4 + lightH} L${R - 46},${p.frontY + 4 + lightH} Z` },
+        { kind: "tail", d: `M${L + 8},${p.bagasiRearY + 4} L${L + 8 + tailW},${p.bagasiRearY + 4} L${L + 8 + tailW},${p.bagasiRearY + 4 + tailH} L${L + 8},${p.bagasiRearY + 4 + tailH} Z` },
+        { kind: "tail", d: `M${R - 8 - tailW},${p.bagasiRearY + 4} L${R - 8},${p.bagasiRearY + 4} L${R - 8},${p.bagasiRearY + 4 + tailH} L${R - 8 - tailW},${p.bagasiRearY + 4 + tailH} Z` },
+        { kind: "tire", d: `M${L - 16},${p.wheelFrontY - 22} L${L + 2},${p.wheelFrontY - 22} L${L + 2},${p.wheelFrontY + 22} L${L - 16},${p.wheelFrontY + 22} Z` },
+        { kind: "tire", d: `M${R - 2},${p.wheelFrontY - 22} L${R + 16},${p.wheelFrontY - 22} L${R + 16},${p.wheelFrontY + 22} L${R - 2},${p.wheelFrontY + 22} Z` },
+        { kind: "tire", d: `M${L - 16},${p.wheelRearY - 22} L${L + 2},${p.wheelRearY - 22} L${L + 2},${p.wheelRearY + 22} L${L - 16},${p.wheelRearY + 22} Z` },
+        { kind: "tire", d: `M${R - 2},${p.wheelRearY - 22} L${R + 16},${p.wheelRearY - 22} L${R + 16},${p.wheelRearY + 22} L${R - 2},${p.wheelRearY + 22} Z` },
+        { kind: "line", width: 2, d: `M${cL + 22},${p.cabinFrontY + 8} L${cL + 22},${p.cabinRearY - 8}` },
+        { kind: "line", width: 2, d: `M${cR - 22},${p.cabinFrontY + 8} L${cR - 22},${p.cabinRearY - 8}` },
+    ];
+    if (template.side.roofRail) {
+        decor.push({ kind: "line", width: 4, d: `M${cL + 10},${p.cabinFrontY + 12} L${cL + 10},${p.cabinRearY - 4}` }, { kind: "line", width: 4, d: `M${cR - 10},${p.cabinFrontY + 12} L${cR - 10},${p.cabinRearY - 4}` });
+    }
+    return { panels, decor };
+}
+function templateShapes(template, view) {
+    switch (view) {
+        case "kiri":
+            return { ...sideShapes(template.side), mirror: false };
+        case "kanan": {
+            const side = sideShapes(template.side);
+            return {
+                panels: side.panels.map((shape) => ({
+                    ...shape,
+                    panelId: shape.panelId.replace("-kiri", "-kanan"),
+                })),
+                decor: side.decor,
+                mirror: true,
+            };
+        }
+        case "depan":
+            return { ...frontShapes(template.front), mirror: false };
+        case "belakang":
+            return { ...rearShapes(template.rear), mirror: false };
+        case "atas":
+            return { ...topShapes(template), mirror: false };
+    }
+}
+
+var PANEL_ID_NUM={"bumper-depan":1,"kap-mesin":2,"fender-depan-kiri":3,"fender-depan-kanan":4,
+"pintu-depan-kiri":5,"pintu-depan-kanan":6,"pintu-belakang-kiri":7,"pintu-belakang-kanan":8,
+"quarter-kiri":9,"quarter-kanan":10,"atap":11,"pintu-bagasi":12,"bumper-belakang":13,
+"spion-kiri":14,"spion-kanan":15,"listplang-kiri":16,"listplang-kanan":17};
+function geomFor(view,template){
+  var sh=templateShapes(template||GENERIC_TEMPLATE,view);
+  var panels=sh.panels.map(function(p){
+    var lx=p.label[0],ly=p.label[1];
+    /* label prototype untuk spion ada di atas panel (dulu buat callout);
+       nomor sekarang di dalam panel seperti foto cetakan awal */
+    if(p.panelId.indexOf("spion-")===0)ly+=23;
+    if(p.panelId==="atap"&&(view==="kiri"||view==="kanan"))ly+=4;
+    if(p.panelId==="kap-mesin"&&(view==="kiri"||view==="kanan")){lx-=38;ly-=10;}
+    if(p.panelId==="kap-mesin"&&view==="depan"&&lx>210)lx=210;
+    return{id:PANEL_ID_NUM[p.panelId],panelId:p.panelId,d:p.d,lx:lx,ly:ly};
+  });
+  return{w:640,h:300,panels:panels,details:sh.decor,mirror:sh.mirror};
 }
 if(typeof module!=="undefined"&&module.exports){
   module.exports={detectModel:detectModel,sortedWork:sortedWork,workedPanels:workedPanels,
-    labelPoint:labelPoint,geomFor:geomFor,PANELS:PANELS,letterFor:letterFor,centroid:centroid};
+    geomFor:geomFor,PANELS:PANELS,letterFor:letterFor,centroid:centroid,
+    detectCarTemplateProto:detectCarTemplateProto,templateShapes:templateShapes};
 }
 /*PURE_END*/
 
 /* ===== State & simpan ===== */
 var LS_KEY="sistemBengkelMobil.v1";
 var state={cars:[],paper:80,screen:"list",carId:null,view:"kiri",mode:"cat",filter:"semua",query:""};
-try{var saved=JSON.parse(localStorage.getItem(LS_KEY)||"{}");if(saved.cars)state.cars=saved.cars;if(saved.paper)state.paper=saved.paper;}catch(e){}
-function save(){try{localStorage.setItem(LS_KEY,JSON.stringify({cars:state.cars,paper:state.paper}));}catch(e){}}
+try{var saved=JSON.parse(localStorage.getItem(LS_KEY)||"{}");if(saved.cars)state.cars=saved.cars;if(saved.paper)state.paper=saved.paper;
+  if(saved.geomV!==2){ /* titik lama ruang geometri lama -> 640x300 prototype */
+    state.cars.forEach(function(c){(c.points||[]).forEach(function(p){
+      if(p.view==="kiri"||p.view==="kanan"){p.x=Math.round(p.x*640/400);p.y=Math.round(p.y*300/180);}
+      else if(p.view==="depan"||p.view==="belakang"){p.x=Math.round(320+(p.x-150)*1.8);p.y=Math.round(p.y*300/190);}
+      else if(p.view==="atas"){var ox=p.x,oy=p.y;p.x=Math.round(320+(100-oy)*1.43);p.y=Math.round(20+(ox-20)*270/366);}
+    });});
+    save();
+  }
+}catch(e){}
+function save(){try{localStorage.setItem(LS_KEY,JSON.stringify({cars:state.cars,paper:state.paper,geomV:2}));}catch(e){}}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function carById(id){for(var i=0;i<state.cars.length;i++)if(state.cars[i].id===id)return state.cars[i];return null;}
@@ -409,65 +1050,59 @@ window.onNativeResult=function(type,ok,message){
 function printerName(){var n=native();try{return n&&n.getPrinterName?n.getPrinterName()||"":"";}catch(e){return"";}}
 function appInfo(){var n=native();try{if(n&&n.getAppInfo)return JSON.parse(n.getAppInfo());}catch(e){}return null;}
 
-/* ===== SVG diagram layar ===== */
-var FILL_UI={window:"#cfe4f7",lamp:"#fde68a",tire:"#334155",hub:"#e2e8f0",grille:"#e2e8f0",none:"#ffffff"};
-function ptsStr(pts){return pts.map(function(p){return p[0].toFixed(1)+","+p[1].toFixed(1);}).join(" ");}
+/* ===== SVG diagram layar (gaya CarDiagram prototype) ===== */
+var FILL_UI={glass:"#cfe4f7",tire:"#26282c",hub:"#cfd3da",light:"#fde68a",tail:"#fca5a5",line:"transparent",dark:"#3a3d43",plate:"#ffffff"};
+var FILL_MONO={glass:"#d9d9d9",tire:"#111111",hub:"#ffffff",light:"#eeeeee",tail:"#bbbbbb",line:"transparent",dark:"#333333",plate:"#ffffff"};
 function svgDiagram(car,view,interactive){
-  var det=detectModel(car.mobil),g=geomFor(view,det.family,det.genIdx);
+  var det=detectModel(car.mobil),g=geomFor(view,det.template);
   var panelType={};(car.panelJobs||[]).forEach(function(j){(panelType[j.panel]=panelType[j.panel]||[]).push(j.type);});
-  var s='<svg viewBox="-8 -10 '+(g.w+16)+' '+(g.h+20)+'" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">';
-  s+='<defs><pattern id="hatchCat" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'+
-     '<rect width="7" height="7" fill="#99f6e4"/><line x1="0" y1="0" x2="0" y2="7" stroke="#0f766e" stroke-width="2.4"/></pattern>'+
-     '<pattern id="dotsPoles" width="8" height="8" patternUnits="userSpaceOnUse">'+
-     '<rect width="8" height="8" fill="#dbeafe"/><circle cx="4" cy="4" r="1.8" fill="#1d4ed8"/></pattern></defs>';
-  if(g.base)s+='<polygon points="'+ptsStr(g.base)+'" fill="#ffffff" stroke="#17202a" stroke-width="2.2" stroke-linejoin="round"/>';
+  var s='<svg viewBox="0 0 640 300" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">';
+  var body="";
   g.panels.forEach(function(p){
     var types=panelType[p.id]||[];
-    s+='<polygon points="'+ptsStr(p.pts)+'" fill="#ffffff" stroke="#17202a" stroke-width="1.8" stroke-linejoin="round"/>';
-    if(types.indexOf("cat")>=0)s+='<polygon points="'+ptsStr(p.pts)+'" fill="url(#hatchCat)" stroke="#0f766e" stroke-width="2.2" stroke-linejoin="round"/>';
-    if(types.indexOf("poles")>=0)s+='<polygon points="'+ptsStr(p.pts)+'" fill="url(#dotsPoles)" stroke="#1d4ed8" stroke-width="2.2" stroke-linejoin="round"/>';
+    var fill=types.indexOf("cat")>=0?"#f97316":(types.indexOf("poles")>=0?"#38bdf8":"#ffffff");
+    body+='<path d="'+p.d+'" fill="'+fill+'" fill-opacity="'+(types.length?0.88:1)+'" stroke="#17202a" stroke-width="2.5" stroke-linejoin="round"/>';
   });
   g.details.forEach(function(d){
-    var fill=FILL_UI[d.fill]||"none";
-    if(d.t==="poly")s+='<polygon points="'+ptsStr(d.pts)+'" fill="'+fill+'" stroke="#17202a" stroke-width="1.6" stroke-linejoin="round" pointer-events="none"/>';
-    else if(d.t==="line")s+='<polyline points="'+ptsStr(d.pts)+'" fill="none" stroke="#17202a" stroke-width="1.6" pointer-events="none"/>';
-    else if(d.t==="circle")s+='<circle cx="'+d.cx+'" cy="'+d.cy+'" r="'+d.r+'" fill="'+fill+'" stroke="#17202a" stroke-width="2" pointer-events="none"/>';
-    else if(d.t==="rect")s+='<rect x="'+d.x+'" y="'+d.y+'" width="'+d.w+'" height="'+d.h+'" fill="'+fill+'" stroke="#17202a" stroke-width="1.6" pointer-events="none"/>';
+    body+='<path d="'+d.d+'" fill="'+(FILL_UI[d.kind]||"transparent")+'" stroke="#17202a" stroke-width="'+(d.kind==="line"?(d.width||2):2)+'" stroke-linecap="round"'+(d.dash?' stroke-dasharray="7 7"':'')+' pointer-events="none"/>';
   });
-  /* nomor panel di dalam panelnya seperti awal: panel ada kerjaan =
-     lingkaran hitam angka putih, panel kosong = angka kecil abu-abu */
+  s+=g.mirror?'<g transform="translate(640 0) scale(-1 1)">'+body+'</g>':body;
+  /* nomor 1-17 lingkaran kecil di dalam panel seperti foto awal:
+     panel ada kerjaan = lingkaran hitam angka putih, kosong = angka abu */
   g.panels.forEach(function(p){
-    var lp=(p.lx!==undefined)?{x:p.lx,y:p.ly}:labelPoint(p.pts),worked=(panelType[p.id]||[]).length>0;
-    var big=(view==="depan"||view==="belakang");
+    var lx=g.mirror?640-p.lx:p.lx,ly=p.ly,worked=(panelType[p.id]||[]).length>0;
+    var thin=(p.id===11||p.id===14||p.id===15||p.id===16||p.id===17);
     if(worked){
-      var r=big?14:11;
-      s+='<circle cx="'+lp.x+'" cy="'+lp.y+'" r="'+r+'" fill="#17202a" stroke="#fff" stroke-width="2" pointer-events="none"/>'+
-         '<text x="'+lp.x+'" y="'+(lp.y+4)+'" text-anchor="middle" font-size="'+(big?14:11)+'" font-weight="900" fill="#fff" pointer-events="none">'+p.id+'</text>';
+      var r=thin?11:13.5;
+      s+='<circle cx="'+lx+'" cy="'+ly+'" r="'+r+'" fill="#17202a" stroke="#fff" stroke-width="2" pointer-events="none"/>'+
+         '<text x="'+lx+'" y="'+(ly+5)+'" text-anchor="middle" font-size="14" font-weight="800" font-family="ui-monospace,monospace" fill="#fff" pointer-events="none">'+p.id+'</text>';
     }else{
-      var fs=big?14:11;
-      s+='<text x="'+lp.x+'" y="'+(lp.y+fs*0.36)+'" text-anchor="middle" font-size="'+fs+'" font-weight="800" fill="#64748b" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">'+p.id+'</text>';
+      s+='<text x="'+lx+'" y="'+(ly+5)+'" text-anchor="middle" font-size="14" font-weight="800" font-family="ui-monospace,monospace" fill="#64748b" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">'+p.id+'</text>';
     }
   });
-  /* huruf titik persis di titik tap, tanpa garis */
+  /* huruf titik persis di titik tap */
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
-    var mg=(view==="depan"||view==="belakang")?66:13;var mx=Math.max(mg,Math.min(g.w-mg,it.point.x)),my=Math.max(15,Math.min(g.h-15,it.point.y));
-    s+='<circle cx="'+mx+'" cy="'+my+'" r="11" fill="#b91c1c" stroke="#fff" stroke-width="2.5" pointer-events="none"/>'+
-       '<text x="'+mx+'" y="'+(my+4.5)+'" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" pointer-events="none">'+it.letter+'</text>';
+    var mx=Math.max(16,Math.min(624,it.point.x)),my=Math.max(16,Math.min(284,it.point.y));
+    s+='<circle cx="'+mx+'" cy="'+my+'" r="14" fill="#dc2626" stroke="#fff" stroke-width="2.5" pointer-events="none"/>'+
+       '<text x="'+mx+'" y="'+(my+5)+'" text-anchor="middle" font-size="'+(it.letter.length>1?12:15)+'" font-weight="800" font-family="ui-monospace,monospace" fill="#fff" pointer-events="none">'+it.letter+'</text>';
   });
   s+="</svg>";
   return s;
 }
+var _hitCtx=null;
 function panelAt(car,view,x,y){
-  var det=detectModel(car.mobil),g=geomFor(view,det.family,det.genIdx);
-  var best=null,bestArea=1e18;
-  g.panels.forEach(function(p){
-    if(pointInPoly(x,y,p.pts)){var a=polyArea(p.pts);if(a<bestArea){bestArea=a;best=p.id;}}
-  });
-  if(best!==null)return best;
-  var bd=1e18; /* tap dekat bodi: panel terdekat */
-  g.panels.forEach(function(p){var c=centroid(p.pts),d=(c.x-x)*(c.x-x)+(c.y-y)*(c.y-y);if(d<bd){bd=d;best=p.id;}});
-  return bd<70*70?best:null;
+  var det=detectModel(car.mobil),g=geomFor(view,det.template);
+  var tx=g.mirror?640-x:x;
+  if(typeof Path2D!=="undefined"){
+    if(!_hitCtx)_hitCtx=document.createElement("canvas").getContext("2d");
+    for(var i=g.panels.length-1;i>=0;i--){
+      if(_hitCtx.isPointInPath(new Path2D(g.panels[i].d),tx,y))return g.panels[i].id;
+    }
+  }
+  var bd=1e18,best=null; /* tap dekat bodi: panel terdekat dari nomornya */
+  g.panels.forEach(function(p){var d=(p.lx-tx)*(p.lx-tx)+(p.ly-y)*(p.ly-y);if(d<bd){bd=d;best=p.id;}});
+  return bd<90*90?best:null;
 }
 
 /* ===== Layar daftar ===== */
@@ -561,7 +1196,7 @@ function renderDetail(){
     '<div class="tabs">'+VIEWS.map(function(v){
       return '<button data-view="'+v[0]+'" class="'+(state.view===v[0]?"on":"")+'">'+v[1]+'</button>';}).join("")+'</div>'+
     '<div class="diagram">'+svgDiagram(c,state.view,true)+'</div>'+
-    '<div class="hint">Nomor di dalam panel. Arsiran hijau = cat full panel, titik biru = poles panel, huruf merah = titik ngesol/las/ketok.</div></div>'+
+    '<div class="hint">Nomor di dalam panel. Oranye = cat full panel, biru = poles panel, huruf merah = titik ngesol/las/ketok.</div></div>'+
 
     '<div class="card"><h2>Mesin / Lainnya</h2><div class="mesinChips">'+
     MESIN_CEPAT.map(function(m){return '<button data-mesin="'+esc(m)+'" class="'+((c.mesin||[]).indexOf(m)>=0?"on":"")+'">'+esc(m)+'</button>';}).join("")+
@@ -672,58 +1307,64 @@ function renderDetail(){
 
 /* ===== Label canvas (hitam-putih, 576px=80mm / 384px=58mm) ===== */
 function makePattern(kind){
-  var pc=document.createElement("canvas");pc.width=pc.height=10;
-  var x=pc.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,10,10);x.strokeStyle="#000";x.fillStyle="#000";
-  if(kind==="cat"){x.lineWidth=3;x.beginPath();x.moveTo(-2,12);x.lineTo(12,-2);x.moveTo(-2,2);x.lineTo(2,-2);x.moveTo(8,12);x.lineTo(12,8);x.stroke();}
-  else{x.beginPath();x.arc(5,5,2.2,0,7);x.fill();}
+  /* seperti foto cetakan awal: cat full = titik-titik rapat,
+     poles = titik-titik jarang */
+  var pc=document.createElement("canvas");
+  var x=pc.getContext("2d");x.fillStyle="#fff";x.fillStyle="#000";
+  if(kind==="cat"){
+    pc.width=pc.height=7;x.fillStyle="#fff";x.fillRect(0,0,7,7);x.fillStyle="#000";
+    x.beginPath();x.arc(2,2,1.5,0,7);x.fill();
+    x.beginPath();x.arc(5.5,5.5,1.5,0,7);x.fill();
+  }else{
+    pc.width=pc.height=11;x.fillStyle="#fff";x.fillRect(0,0,11,11);x.fillStyle="#000";
+    x.beginPath();x.arc(3,3,1.7,0,7);x.fill();
+    x.beginPath();x.arc(8.5,8.5,1.7,0,7);x.fill();
+  }
   return x.createPattern(pc,"repeat");
 }
-function tracePoly(ctx,pts){ctx.beginPath();pts.forEach(function(p,i){if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});ctx.closePath();}
 function drawDiagramCanvas(ctx,car,view,x,y,w){
-  var det=detectModel(car.mobil),g=geomFor(view,det.family,det.genIdx);
-  var scale=w/(g.w+16),h=(g.h+20)*scale;
-  ctx.save();ctx.translate(x+8*scale,y+10*scale);ctx.scale(scale,scale);
-  ctx.lineJoin="round";
+  var det=detectModel(car.mobil),g=geomFor(view,det.template);
+  var scale=w/640,h=300*scale;
+  ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+  ctx.lineJoin="round";ctx.lineCap="round";
   var panelType={};(car.panelJobs||[]).forEach(function(j){(panelType[j.panel]=panelType[j.panel]||[]).push(j.type);});
-  if(g.base){tracePoly(ctx,g.base);ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle="#000";ctx.lineWidth=2.6;ctx.stroke();}
-  g.panels.forEach(function(p){
-    tracePoly(ctx,p.pts);ctx.fillStyle="#fff";ctx.fill();
-    ctx.strokeStyle="#000";ctx.lineWidth=2.2;ctx.stroke();
-    var types=panelType[p.id]||[];
-    if(types.indexOf("cat")>=0){tracePoly(ctx,p.pts);ctx.fillStyle=makePattern("cat");ctx.fill();ctx.lineWidth=2.8;ctx.stroke();}
-    if(types.indexOf("poles")>=0){tracePoly(ctx,p.pts);ctx.fillStyle=makePattern("poles");ctx.fill();ctx.lineWidth=2.8;ctx.stroke();}
-  });
-  g.details.forEach(function(d){
-    ctx.strokeStyle="#000";ctx.lineWidth=2;
-    var fill=d.fill==="tire"?"#000":(d.fill==="hub"?"#fff":"#fff");
-    if(d.t==="poly"){tracePoly(ctx,d.pts);ctx.fillStyle=fill;ctx.fill();ctx.stroke();}
-    else if(d.t==="line"){ctx.beginPath();d.pts.forEach(function(p,i){if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);});ctx.stroke();}
-    else if(d.t==="circle"){ctx.beginPath();ctx.arc(d.cx,d.cy,d.r,0,7);ctx.fillStyle=fill;ctx.fill();ctx.stroke();}
-    else if(d.t==="rect"){ctx.fillStyle=fill;ctx.fillRect(d.x,d.y,d.w,d.h);ctx.strokeRect(d.x,d.y,d.w,d.h);}
-  });
+  function body(){
+    g.panels.forEach(function(p){
+      var types=panelType[p.id]||[],path=new Path2D(p.d);
+      ctx.fillStyle=types.indexOf("cat")>=0?makePattern("cat"):(types.indexOf("poles")>=0?makePattern("poles"):"#fff");
+      ctx.fill(path);
+      ctx.strokeStyle="#111";ctx.lineWidth=2.5;ctx.stroke(path);
+    });
+    g.details.forEach(function(d){
+      var path=new Path2D(d.d);
+      ctx.fillStyle=FILL_MONO[d.kind]||"transparent";ctx.fill(path);
+      ctx.strokeStyle="#111";ctx.lineWidth=d.kind==="line"?(d.width||2):2;
+      ctx.setLineDash(d.dash?[7,7]:[]);ctx.stroke(path);ctx.setLineDash([]);
+    });
+  }
+  if(g.mirror){ctx.save();ctx.translate(640,0);ctx.scale(-1,1);body();ctx.restore();}
+  else body();
   ctx.textAlign="center";ctx.textBaseline="middle";
   g.panels.forEach(function(p){
-    var lp=(p.lx!==undefined)?{x:p.lx,y:p.ly}:labelPoint(p.pts),worked=(panelType[p.id]||[]).length>0;
-    var big=(view==="depan"||view==="belakang");
+    var lx=g.mirror?640-p.lx:p.lx,ly=p.ly,worked=(panelType[p.id]||[]).length>0;
+    var thin=(p.id===11||p.id===14||p.id===15||p.id===16||p.id===17);
     if(worked){
-      var r=big?14:11;
-      ctx.beginPath();ctx.arc(lp.x,lp.y,big?14:11,0,7);
-      ctx.fillStyle="#000";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2.5;ctx.stroke();
-      ctx.fillStyle="#fff";ctx.font="900 "+(big?14:11)+"px sans-serif";
-      ctx.fillText(String(p.id),lp.x,lp.y+1);
+      ctx.beginPath();ctx.arc(lx,ly,thin?11:13.5,0,7);
+      ctx.fillStyle="#111";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
+      ctx.fillStyle="#fff";ctx.font="800 14px ui-monospace,monospace";
+      ctx.fillText(String(p.id),lx,ly+1);
     }else{
-      var fs=big?14:11;
-      ctx.font="800 "+(big?14:11)+"px sans-serif";
-      ctx.strokeStyle="#fff";ctx.lineWidth=3.5;ctx.strokeText(String(p.id),lp.x,lp.y);
-      ctx.fillStyle="#444";ctx.fillText(String(p.id),lp.x,lp.y);
+      ctx.font="800 14px ui-monospace,monospace";
+      ctx.strokeStyle="#fff";ctx.lineWidth=3.5;ctx.strokeText(String(p.id),lx,ly);
+      ctx.fillStyle="#555";ctx.fillText(String(p.id),lx,ly);
     }
   });
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
-    var mg=(view==="depan"||view==="belakang")?66:13;var mx=Math.max(mg,Math.min(g.w-mg,it.point.x)),my=Math.max(15,Math.min(g.h-15,it.point.y));
-    ctx.beginPath();ctx.arc(mx,my,11,0,7);
-    ctx.fillStyle="#000";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2.5;ctx.stroke();
-    ctx.fillStyle="#fff";ctx.font="900 13px sans-serif";
+    var mx=Math.max(16,Math.min(624,it.point.x)),my=Math.max(16,Math.min(284,it.point.y));
+    ctx.beginPath();ctx.arc(mx,my,14,0,7);
+    ctx.fillStyle="#111";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2.5;ctx.stroke();
+    ctx.fillStyle="#fff";ctx.font="800 "+(it.letter.length>1?12:15)+"px ui-monospace,monospace";
     ctx.fillText(it.letter,mx,my+1);
   });
   ctx.restore();
@@ -739,92 +1380,120 @@ function wrapText(ctx,text,maxW){
   return lines.length?lines:[""];
 }
 function renderLabel(car,paperMm){
-  var W=paperMm===58?384:576,s=W/576,M=Math.round(22*s),CW=W-2*M;
-  var det=detectModel(car.mobil),items=sortedWork(car);
-  /* hitung tinggi dulu pakai canvas ukur */
-  var meas=document.createElement("canvas").getContext("2d");
-  function linesFor(text,px,bold,maxW){meas.font=(bold?"800 ":"")+Math.round(px*s)+"px sans-serif";return wrapText(meas,text,maxW);}
-  var bodyLines=items.map(function(it){
-    return (it.kind==="point"?it.letter:it.panel)+" \u00B7 "+TYPE_LABEL[it.type]+" \u2014 "+PANELS[it.panel];});
-  var mesinLines=(car.mesin||[]).slice();
-  var lainnyaLines=(car.lainnya||[]).slice();
-  var noteLines=car.catatan?linesFor("Catatan: "+car.catatan,27,false,CW):[];
-  var extra=[];
-  if(car.odo)extra.push("Odo: "+car.odo);
-  if(car.bensin)extra.push("Bensin: "+car.bensin);
-  if(car.barang)extra.push("Barang: "+car.barang);
-  var rowH=40*s;
-  var diagH=function(view,w){var g=geomFor(view,det.family,det.genIdx);return (g.h+20)*(w/(g.w+16));};
-  var sideH=diagH("kiri",CW),halfW=(CW-10*s)/2,frontH=diagH("depan",halfW),topH=diagH("atas",CW);
-  var capH=30*s;
-  function checklistH(lines){ /* sesuai wrap sebenarnya */
-    meas.font=Math.round(28*s)+"px sans-serif";
-    var total=40*s;
-    if(!lines.length)return total+34*s;
-    lines.forEach(function(t){
-      var n=wrapText(meas,t,CW-26*s-16*s).length;
-      total+=Math.max(rowH,n*34*s+8*s);});
-    return total;
-  }
-  var H=Math.round(
-    26*s + 74*s + 36*s + 30*s + 34*s + 34*s + (extra.length?32*s:8*s) + 16*s + /* kepala */
-    (sideH+capH)*2 + (frontH+capH) + (topH+capH) + 24*s +    /* diagram + garis */
-    checklistH(bodyLines) + 14*s +                            /* cat/body */
-    checklistH(mesinLines) + 14*s + checklistH(lainnyaLines) + /* mesin + lainnya */
-    (noteLines.length?noteLines.length*34*s+10*s:0) + 170*s);  /* catatan + kaki */
-  var cv=document.createElement("canvas");cv.width=W;cv.height=H;
-  var ctx=cv.getContext("2d");
-  ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);ctx.fillStyle="#000";ctx.strokeStyle="#000";
+  /* Layout label PORT dari Receipt.tsx prototype awal: MOBIL MASUK,
+     plat kotak hitam, model - warna, Pemilik/No. HP/Masuk/Target,
+     garis putus-putus antar tampak, checklist tick box, Mekanik.
+     Lima tampak selalu tercetak (keputusan user), nomor panel asli. */
+  var W=paperMm===58?384:576,s=W/576,M=Math.round(24*s)+4,CW=W-2*M;
+  var items=sortedWork(car);
+  var tall=document.createElement("canvas");tall.width=W;tall.height=7000;
+  var ctx=tall.getContext("2d");
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,W,7000);ctx.fillStyle="#111";ctx.strokeStyle="#111";
   ctx.textBaseline="alphabetic";
-  var y=26*s;
-  y+=34*s; /* judul MOBIL MASUK */
-  function text(t,px,bold,align){var size=Math.round(px*s);
-    ctx.font=(bold?"800 ":"")+size+"px sans-serif";
-    while(ctx.measureText(t).width>CW&&size>12){size-=2;ctx.font=(bold?"800 ":"")+size+"px sans-serif";}
-    ctx.textAlign=align||"left";ctx.fillText(t,align==="center"?W/2:M,y);y+=px*s*1.18;}
-  function rule(){y+=8*s;ctx.lineWidth=3*s;ctx.beginPath();ctx.moveTo(M,y);ctx.lineTo(W-M,y);ctx.stroke();y+=30*s;}
-  function caption(t){ctx.font="800 "+Math.round(24*s)+"px sans-serif";ctx.textAlign="center";
-    ctx.fillText(t,W/2,y+24*s);y+=capH;}
-  text("M O B I L   M A S U K",27,true,"center");y+=30*s;
-  text((car.plat||"TANPA PLAT").toUpperCase(),62,true,"center");
-  text((car.mobil||"-")+(car.warna?" \u00B7 "+car.warna:""),30,true,"center");
-  text(det.display,24,false,"center");
-  text("Pemilik: "+(car.pemilik||"-")+(car.hp?" \u00B7 "+car.hp:""),27,false);
-  text("Masuk: "+fmtDate(car.masuk)+(car.target?" \u00B7 Target: "+fmtDateOnly(car.target):""),27,false);
-  if(extra.length)text(extra.join(" \u00B7 "),25,false);else y+=6*s;
-  rule();
-  caption("TAMPAK KIRI");y+=drawDiagramCanvas(ctx,car,"kiri",M,y,CW);
-  caption("TAMPAK KANAN");y+=drawDiagramCanvas(ctx,car,"kanan",M,y,CW);
-  var yRow=y+capH;
-  ctx.font="800 "+Math.round(24*s)+"px sans-serif";ctx.textAlign="center";
-  ctx.fillText("DEPAN",M+halfW/2,y+24*s);ctx.fillText("BELAKANG",M+halfW+10*s+halfW/2,y+24*s);
-  drawDiagramCanvas(ctx,car,"depan",M,yRow,halfW);
-  drawDiagramCanvas(ctx,car,"belakang",M+halfW+10*s,yRow,halfW);
-  y=yRow+frontH;
-  caption("TAMPAK ATAS");y+=drawDiagramCanvas(ctx,car,"atas",M,y,CW);
-  y+=10*s;rule();
-  function checklist(title,lines){
-    text(title,30,true);
-    if(!lines.length){text("-",27,false);return;}
-    lines.forEach(function(t){
-      var box=26*s;
-      ctx.lineWidth=3*s;ctx.strokeRect(M,y-24*s,box,box);
-      ctx.font=Math.round(28*s)+"px sans-serif";ctx.textAlign="left";
-      var ls=wrapText(ctx,t,CW-box-16*s);
-      ls.forEach(function(ln,i){ctx.fillText(ln,M+box+14*s,y+i*34*s);});
-      y+=Math.max(rowH,ls.length*34*s+8*s);
+  var y=Math.round(34*s)+8;
+  function fs(n){return Math.max(15,Math.round(n*s));}
+  function text(t,size,bold,align,spacing){
+    var px=fs(size);y+=px;
+    ctx.font=(bold?"800 ":"500 ")+px+"px Arial,Helvetica,sans-serif";
+    try{ctx.letterSpacing=(spacing||0)+"px";}catch(e){}
+    ctx.textAlign=align||"left";
+    ctx.fillText(t,align==="center"?W/2:M,y);
+    try{ctx.letterSpacing="0px";}catch(e){}
+    y+=Math.round(10*s);
+  }
+  function wrapped(t,size,bold){
+    var px=fs(size);ctx.font=(bold?"800 ":"500 ")+px+"px Arial,Helvetica,sans-serif";
+    wrapText(ctx,t,CW).forEach(function(ln){
+      y+=px;ctx.textAlign="left";ctx.fillText(ln,M,y);y+=Math.round(6*s);
+    });
+    y+=Math.round(6*s);
+  }
+  function divider(thick){
+    y+=Math.round(8*s);
+    ctx.lineWidth=thick?4:2;ctx.setLineDash(thick?[]:[8,6]);
+    ctx.beginPath();ctx.moveTo(M,y);ctx.lineTo(W-M,y);ctx.stroke();ctx.setLineDash([]);
+    y+=Math.round(14*s);
+  }
+  function row(label,value){
+    if(!value)return;
+    var px=fs(25),labelW=Math.round(150*s);
+    ctx.font="500 "+px+"px Arial,Helvetica,sans-serif";
+    var lines=wrapText(ctx,value,CW-labelW);
+    lines.forEach(function(ln,i){
+      y+=px;
+      if(i===0){ctx.font="700 "+px+"px Arial,Helvetica,sans-serif";ctx.textAlign="left";ctx.fillText(label,M,y);}
+      ctx.font="500 "+px+"px Arial,Helvetica,sans-serif";ctx.textAlign="left";
+      ctx.fillText(ln,M+labelW,y);
+      y+=Math.round(7*s);
     });
   }
-  checklist("CAT / BODY",bodyLines);
-  y+=14*s;
-  checklist("MESIN",mesinLines);
-  y+=14*s;
-  checklist("LAINNYA",lainnyaLines);
-  if(noteLines.length){y+=8*s;ctx.font=Math.round(27*s)+"px sans-serif";ctx.textAlign="left";
-    noteLines.forEach(function(ln){ctx.fillText(ln,M,y);y+=34*s;});}
-  y+=10*s;rule();
-  text("Centang kotak pakai pulpen kalau sudah beres.",23,false,"center");
-  y+=8*s;text("Mekanik: ____________________",24,false);
+  function checklist(title,lines){
+    if(!lines.length)return;
+    divider(false);
+    text(title,27,true);
+    var px=fs(26),box=Math.round(26*s),indent=box+Math.round(14*s);
+    lines.forEach(function(t){
+      ctx.font="600 "+px+"px Arial,Helvetica,sans-serif";
+      var ls=wrapText(ctx,t,CW-indent),top=y;
+      ctx.lineWidth=2.5;ctx.strokeRect(M,top+Math.round(4*s),box,box);
+      ls.forEach(function(ln){
+        y+=px;ctx.textAlign="left";ctx.fillText(ln,M+indent,y);y+=Math.round(6*s);
+      });
+      y+=Math.round(8*s);
+    });
+  }
+  /* Kepala label */
+  text("MOBIL MASUK",27,true,"center",6);
+  var plate=(car.plat||"-").toUpperCase(),plateSize=fs(56);
+  ctx.font="800 "+plateSize+"px ui-monospace,monospace";
+  var plateW=Math.min(CW,ctx.measureText(plate).width+Math.round(52*s));
+  y+=Math.round(6*s);
+  ctx.fillStyle="#111";
+  if(ctx.roundRect){ctx.beginPath();ctx.roundRect((W-plateW)/2,y,plateW,plateSize+Math.round(22*s),8);ctx.fill();}
+  else ctx.fillRect((W-plateW)/2,y,plateW,plateSize+Math.round(22*s));
+  y+=plateSize+Math.round(8*s);
+  ctx.fillStyle="#fff";ctx.textAlign="center";
+  ctx.fillText(plate,W/2,y);
+  ctx.fillStyle="#111";
+  y+=Math.round(20*s);
+  var carLine=[car.mobil,car.warna].filter(Boolean).join(" \u00B7 ").toUpperCase();
+  if(carLine){
+    var px=fs(30);ctx.font="800 "+px+"px Arial,Helvetica,sans-serif";
+    if(ctx.measureText(carLine).width<=CW)text(carLine,30,true,"center");
+    else wrapped(carLine,30,true);
+  }
+  divider(true);
+  row("Pemilik",car.pemilik);
+  row("No. HP",car.hp);
+  row("Masuk",fmtDate(car.masuk));
+  if(car.target)row("Target",fmtDateOnly(car.target));
+  var kondisi=[car.odo?"KM "+car.odo:"",car.bensin?"Bensin "+car.bensin:""].filter(Boolean).join(" \u00B7 ");
+  row("Kondisi",kondisi);
+  row("Barang",car.barang);
+  /* Diagram lima tampak, garis putus-putus antar tampak */
+  [["kiri","TAMPAK KIRI"],["kanan","TAMPAK KANAN"],["depan","TAMPAK DEPAN"],
+   ["belakang","TAMPAK BELAKANG"],["atas","TAMPAK ATAS"]].forEach(function(v){
+    divider(false);
+    text(v[1],23,true);
+    y+=drawDiagramCanvas(ctx,car,v[0],M,y,CW)+Math.round(8*s);
+  });
+  wrapped("Nomor = nomor panel. Titik rapat = cat full, titik jarang = poles. Huruf A, B, C = titik ngesol/las/ketok setempat.",21,false);
+  checklist("CAT / BODY",items.map(function(it){
+    return (it.kind==="point"?it.letter:it.panel)+" \u00B7 "+TYPE_LABEL[it.type]+" \u2014 "+PANELS[it.panel];
+  }));
+  checklist("MESIN",(car.mesin||[]).slice());
+  checklist("LAINNYA",(car.lainnya||[]).slice());
+  if(car.catatan){
+    divider(false);
+    text("CATATAN",27,true);
+    wrapped(car.catatan,25,false);
+  }
+  divider(true);
+  text("Centang kotak pakai pulpen kalau sudah beres.",21,false);
+  text("Mekanik: ____________________",24,false);
+  var H=Math.round(y+Math.round(28*s));
+  var cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  cv.getContext("2d").drawImage(tall,0,0,W,H,0,0,W,H);
   return cv;
 }
 
