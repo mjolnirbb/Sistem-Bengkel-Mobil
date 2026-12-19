@@ -7,6 +7,7 @@
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--ink:#17202a;--mut:#68737d;--line:#dde3e8;--acc:#0f766e;--acc2:#0b5a54;--warn:#b45309;--bad:#b91c1c;--ok:#15803d;--blue:#1d4ed8}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{max-width:100%;overflow-x:hidden}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
 button{font:inherit;cursor:pointer;border:0;border-radius:12px}
 input,select,textarea{font:inherit;width:100%;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink)}
@@ -28,7 +29,7 @@ h1{font-size:22px;margin:2px 0}
 .btn2{background:#e8eef2;color:var(--ink);padding:14px 16px;font-weight:700;width:100%}
 .btnDanger{background:#fee2e2;color:var(--bad);padding:12px 16px;font-weight:700;width:100%}
 .btnSmall{background:#e8eef2;color:var(--ink);padding:9px 12px;font-weight:600;font-size:14px;width:auto}
-.fab{position:fixed;left:14px;right:14px;bottom:16px;max-width:692px;margin:0 auto;z-index:30;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:18px;padding:17px}
+.fab{position:fixed;left:14px;right:14px;bottom:16px;width:auto;max-width:min(692px,calc(100% - 28px));margin:0 auto;z-index:30;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:18px;padding:17px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:0 0 auto;background:#fff;border:1.5px solid var(--line);padding:9px 14px;border-radius:999px;font-weight:600}
