@@ -139,8 +139,11 @@ function sortedWork(car){
     if(TYPE_ORDER[a.type]!==TYPE_ORDER[b.type])return TYPE_ORDER[a.type]-TYPE_ORDER[b.type];
     return (a.u||0)-(b.u||0);
   });
-  var li=0;
-  items.forEach(function(it){if(it.kind==="point")it.letter=letterFor(li++);});
+  var li=0,seq={},nSeq=0;
+  items.forEach(function(it){
+    if(it.kind==="point")it.letter=letterFor(li++);
+    else{if(!seq[it.panel])seq[it.panel]=++nSeq;it.disp=seq[it.panel];}
+  });
   return items;
 }
 function workedPanels(car){
@@ -149,24 +152,38 @@ function workedPanels(car){
   (car.points||[]).forEach(function(p){s[p.panel]=1;});
   return Object.keys(s).map(Number).sort(function(a,b){return a-b;});
 }
-/* Callout di luar bodi tersusun URUT mengikuti urutan daftar pekerjaan:
-   separuh pertama baris atas kiri->kanan, sisanya baris bawah kiri->kanan.
-   Jadi mata membaca nomor+huruf berurutan, tidak loncat (17 di atas, 1 di bawah).
-   items: [{label,kind,ax,ay}] sudah dalam urutan kerja. */
+/* Callout bersih seperti awal: lingkaran di luar bodi DEKAT panel/titiknya,
+   garis penunjuk pendek. Anchor di atas tengah -> lingkaran di atas gambar,
+   anchor di bawah -> lingkaran di bawah gambar. x lingkaran mengikuti x
+   anchor, hanya digeser seperlunya supaya tidak tumpang tindih dan selalu
+   di dalam batas gambar. items: [{label,kind,ax,ay,topY,botY}] */
 function layoutCallouts(items,w,h){
   var n=items.length;if(!n)return[];
-  var topCount=Math.ceil(n/2);
-  function row(arr,y){
-    var k=arr.length;if(!k)return[];
-    var spacing=k>1?Math.min(46,(w-36)/(k-1)):0;
-    var startX=w/2-spacing*(k-1)/2;
-    var r=Math.max(9,Math.min(15,spacing?spacing/2-2:15));
-    return arr.map(function(it,i){
-      return{label:it.label,kind:it.kind,panel:it.panel,ax:it.ax,ay:it.ay,
-             x:startX+spacing*i,y:y,r:r,row:y<0?"top":"bot"};
-    });
-  }
-  return row(items.slice(0,topCount),-18).concat(row(items.slice(topCount),h+18));
+  var rows={top:[],bot:[]};
+  items.forEach(function(it){
+    var side=it.ay<h*0.55?"top":"bot";
+    rows[side].push({label:it.label,kind:it.kind,panel:it.panel,
+      ax:it.ax,ay:side==="top"?(it.topY!=null?it.topY:it.ay):(it.botY!=null?it.botY:it.ay),
+      wantX:it.ax,side:side});
+  });
+  var out=[];
+  ["top","bot"].forEach(function(side){
+    var arr=rows[side];if(!arr.length)return;
+    var r=Math.max(9,Math.min(14,(w/(arr.length+0.5))/2-2));
+    var gap=2*r+5, lo=r+2, hi=w-r-2;
+    arr.sort(function(a,b){return a.wantX-b.wantX;});
+    arr.forEach(function(c){c.x=Math.max(lo,Math.min(hi,c.wantX));c.r=r;
+      c.y=side==="top"?-17:h+17;c.row=side;});
+    for(var i=1;i<arr.length;i++)
+      if(arr[i].x<arr[i-1].x+gap)arr[i].x=arr[i-1].x+gap;
+    if(arr[arr.length-1].x>hi){
+      arr[arr.length-1].x=hi;
+      for(var j=arr.length-2;j>=0;j--)
+        if(arr[j].x>arr[j+1].x-gap)arr[j].x=arr[j+1].x-gap;
+    }
+    arr.forEach(function(c){c.x=Math.max(lo,Math.min(hi,c.x));out.push(c);});
+  });
+  return out;
 }
 /* Urutan callout satu tampak = urutan daftar pekerjaan:
    nomor panel (sekali per panel) dan huruf titik, sesuai sortedWork. */
@@ -176,15 +193,15 @@ function calloutItems(car,view,geom){
   sortedWork(car).forEach(function(it){
     if(it.kind==="panel"){
       if(inView[it.panel]&&!seen[it.panel]){
-        seen[it.panel]=1;var c=centroid(inView[it.panel].pts);
-        out.push({label:String(it.panel),kind:"panel",panel:it.panel,ax:c.x,ay:c.y});
+        seen[it.panel]=1;
+        var pts=inView[it.panel].pts,c=centroid(pts);
+        var ys=pts.map(function(q){return q[1];});
+        out.push({label:String(it.disp),kind:"panel",panel:it.panel,
+          ax:c.x,ay:c.y,topY:Math.min.apply(null,ys),botY:Math.max.apply(null,ys)});
       }
     }else if(it.point.view===view){
-      if(inView[it.panel]&&!seen[it.panel]){
-        seen[it.panel]=1;var c2=centroid(inView[it.panel].pts);
-        out.push({label:String(it.panel),kind:"panel",panel:it.panel,ax:c2.x,ay:c2.y});
-      }
-      out.push({label:it.letter,kind:"point",panel:it.panel,ax:it.point.x,ay:it.point.y});
+      out.push({label:it.letter,kind:"point",panel:it.panel,
+        ax:it.point.x,ay:it.point.y,topY:it.point.y,botY:it.point.y});
     }
   });
   return out;
@@ -208,7 +225,7 @@ var PROFILE={
   avanza:{noseX:40,roof:46,hood:92,nose:106,bottom:136,ground:166,wr:25,wx1:78,wx2:318,cowl:128,roofF:160,roofR:330,rearTopX:378,rearTopY:60,rearX:388,hw:100,rw:80,topHalf:78},
   rush:{noseX:28,roof:42,hood:86,nose:102,bottom:122,ground:168,wr:31,wx1:80,wx2:320,cowl:136,roofF:170,roofR:326,rearTopX:376,rearTopY:56,rearX:388,hw:104,rw:82,topHalf:82},
   innova:{noseX:12,roof:50,hood:90,nose:106,bottom:138,ground:168,wr:27,wx1:84,wx2:328,cowl:152,roofF:188,roofR:340,rearTopX:380,rearTopY:68,rearX:390,hw:110,rw:86,topHalf:86},
-  generic:{noseX:22,roof:50,hood:92,nose:108,bottom:138,ground:166,wr:26,wx1:80,wx2:320,cowl:140,roofF:176,roofR:326,rearTopX:376,rearTopY:72,rearX:388,hw:102,rw:80,topHalf:80}
+  generic:{noseX:34,roof:48,hood:90,nose:106,bottom:138,ground:166,wr:26,wx1:80,wx2:320,cowl:130,roofF:162,roofR:328,rearTopX:378,rearTopY:62,rearX:388,hw:102,rw:80,topHalf:80}
 };
 function archPts(cx,cy,r){var p=[];for(var a=0;a<=180;a+=15){var rad=a*Math.PI/180;p.push([cx+r*Math.cos(rad),cy-r*Math.sin(rad)]);}return p;}
 function wheelDetails(cx,cy,r){return[
@@ -543,8 +560,8 @@ function renderDetail(){
     '<div class="card"><h2>Daftar Pekerjaan</h2>';
   if(!items.length&&!(c.mesin||[]).length)h+='<div class="mut">Belum ada. Tandai di gambar atau pilih pekerjaan mesin.</div>';
   items.forEach(function(it,idx){
-    h+='<div class="workItem"><div class="numCircle">'+(it.kind==="point"?it.letter:it.panel)+'</div>'+
-      '<div class="grow"><b>'+TYPE_LABEL[it.type]+'</b> \u00B7 '+it.panel+'. '+PANELS[it.panel]+
+    h+='<div class="workItem"><div class="numCircle">'+(it.kind==="point"?it.letter:it.disp)+'</div>'+
+      '<div class="grow"><b>'+TYPE_LABEL[it.type]+'</b> \u00B7 '+PANELS[it.panel]+
       (it.kind==="point"?'<div class="mut">Titik '+it.letter+' (tampak '+it.point.view+')</div>':'')+
       '</div><button class="del" data-delwork="'+idx+'">\u2715</button></div>';
   });
@@ -671,7 +688,7 @@ function renderLabel(car,paperMm){
   var meas=document.createElement("canvas").getContext("2d");
   function linesFor(text,px,bold,maxW){meas.font=(bold?"800 ":"")+Math.round(px*s)+"px sans-serif";return wrapText(meas,text,maxW);}
   var bodyLines=items.map(function(it){
-    return (it.kind==="point"?it.letter+" \u00B7 ":"")+TYPE_LABEL[it.type]+" \u2014 "+it.panel+". "+PANELS[it.panel];});
+    return (it.kind==="point"?it.letter:it.disp)+" \u00B7 "+TYPE_LABEL[it.type]+" \u2014 "+PANELS[it.panel];});
   var mesinLines=(car.mesin||[]).slice();
   var noteLines=car.catatan?linesFor("Catatan: "+car.catatan,27,false,CW):[];
   var extra=[];
