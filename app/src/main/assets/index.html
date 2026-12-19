@@ -401,7 +401,6 @@ var FILL_UI={window:"#cfe4f7",lamp:"#fde68a",tire:"#334155",hub:"#e2e8f0",grille
 function ptsStr(pts){return pts.map(function(p){return p[0].toFixed(1)+","+p[1].toFixed(1);}).join(" ");}
 function svgDiagram(car,view,interactive){
   var det=detectModel(car.mobil),g=geomFor(view,det.family,det.genIdx);
-  var worked=workedPanels(car);
   var panelType={};(car.panelJobs||[]).forEach(function(j){(panelType[j.panel]=panelType[j.panel]||[]).push(j.type);});
   var s='<svg viewBox="-8 -38 '+(g.w+16)+' '+(g.h+76)+'" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">';
   s+='<defs><pattern id="hatchCat" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'+
@@ -422,12 +421,6 @@ function svgDiagram(car,view,interactive){
     else if(d.t==="circle")s+='<circle cx="'+d.cx+'" cy="'+d.cy+'" r="'+d.r+'" fill="'+fill+'" stroke="#17202a" stroke-width="2" pointer-events="none"/>';
     else if(d.t==="rect")s+='<rect x="'+d.x+'" y="'+d.y+'" width="'+d.w+'" height="'+d.h+'" fill="'+fill+'" stroke="#17202a" stroke-width="1.6" pointer-events="none"/>';
   });
-  /* nomor kecil samar di panel yang belum ada kerjaan (bantuan tap) */
-  if(interactive)g.panels.forEach(function(p){
-    if(worked.indexOf(p.id)>=0)return;
-    var c=centroid(p.pts);
-    s+='<text x="'+c.x+'" y="'+(c.y+4)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#94a3b8" pointer-events="none">'+p.id+'</text>';
-  });
   /* titik persisnya: dot kecil; hurufnya di rel callout urut */
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
@@ -436,7 +429,6 @@ function svgDiagram(car,view,interactive){
   layoutCallouts(calloutItems(car,view,g),g.w,g.h).forEach(function(c){
     var fill=c.kind==="point"?"#b91c1c":"#17202a";
     s+='<line x1="'+c.ax+'" y1="'+c.ay+'" x2="'+c.x+'" y2="'+c.y+'" stroke="'+fill+'" stroke-width="1.6" pointer-events="none"/>'+
-       '<circle cx="'+c.ax+'" cy="'+c.ay+'" r="3.5" fill="'+fill+'" pointer-events="none"/>'+
        '<circle cx="'+c.x+'" cy="'+c.y+'" r="'+c.r+'" fill="'+fill+'" stroke="#fff" stroke-width="2" pointer-events="none"/>'+
        '<text x="'+c.x+'" y="'+(c.y+c.r*0.38)+'" text-anchor="middle" font-size="'+Math.round(c.r*1.05)+'" font-weight="900" fill="#fff" pointer-events="none">'+c.label+'</text>';
   });
@@ -541,7 +533,7 @@ function renderDetail(){
     '<div class="tabs">'+VIEWS.map(function(v){
       return '<button data-view="'+v[0]+'" class="'+(state.view===v[0]?"on":"")+'">'+v[1]+'</button>';}).join("")+'</div>'+
     '<div class="diagram">'+svgDiagram(c,state.view,true)+'</div>'+
-    '<div class="hint">Nomor lingkaran hitam = panel yang ada kerjaannya. Nomor kecil abu = nomor panel.</div></div>'+
+    '<div class="hint">Lingkaran bernomor = panel yang ada kerjaannya, garisnya menunjuk panelnya. Lingkaran huruf = titik ngesol/las/ketok.</div></div>'+
 
     '<div class="card"><h2>Mesin / Lainnya</h2><div class="mesinChips">'+
     MESIN_CEPAT.map(function(m){return '<button data-mesin="'+esc(m)+'" class="'+((c.mesin||[]).indexOf(m)>=0?"on":"")+'">'+esc(m)+'</button>';}).join("")+
@@ -655,7 +647,6 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
   layoutCallouts(calloutItems(car,view,g),g.w,g.h).forEach(function(c){
     ctx.beginPath();ctx.moveTo(c.ax,c.ay);ctx.lineTo(c.x,c.y);
     ctx.strokeStyle="#000";ctx.lineWidth=2;ctx.stroke();
-    ctx.beginPath();ctx.arc(c.ax,c.ay,4,0,7);ctx.fillStyle="#000";ctx.fill();
     ctx.beginPath();ctx.arc(c.x,c.y,c.r+1,0,7);ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2.5;ctx.stroke();
     ctx.fillStyle="#fff";ctx.font="900 "+Math.round(c.r*1.1)+"px sans-serif";
     ctx.fillText(c.label,c.x,c.y+1);
