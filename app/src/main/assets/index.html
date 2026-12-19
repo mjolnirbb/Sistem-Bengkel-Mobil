@@ -619,10 +619,16 @@ function renderDetail(){
       }
       if(idx>=0)c.panelJobs.splice(idx,1);
       else{
-        if(state.mode==="cat"&&hasPoles)
-          c.panelJobs=c.panelJobs.filter(function(j){return!(j.panel===panel&&j.type==="poles");});
+        if(state.mode==="cat"){
+          if(hasPoles)
+            c.panelJobs=c.panelJobs.filter(function(j){return!(j.panel===panel&&j.type==="poles");});
+          c.points=c.points.filter(function(p){return!(p.panel===panel&&p.type==="ngesol");});
+        }
         c.panelJobs.push({panel:panel,type:state.mode});
       }
+    }else if(state.mode==="ngesol"&&c.panelJobs.some(function(j){return j.panel===panel&&j.type==="cat";})){
+      toast(PANELS[panel]+" sudah cat full, ngesolnya sudah termasuk.");
+      return;
     }else{
       c.points.push({id:uid(),panel:panel,type:state.mode,view:state.view,
         x:Math.round(loc.x),y:Math.round(loc.y)});
