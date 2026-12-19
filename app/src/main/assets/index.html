@@ -196,7 +196,7 @@ function calloutItems(car,view,geom){
         seen[it.panel]=1;
         var pts=inView[it.panel].pts,c=centroid(pts);
         var ys=pts.map(function(q){return q[1];});
-        out.push({label:String(it.disp),kind:"panel",panel:it.panel,
+        out.push({label:String(it.panel),kind:"panel",panel:it.panel,
           ax:c.x,ay:c.y,topY:Math.min.apply(null,ys),botY:Math.max.apply(null,ys)});
       }
     }else if(it.point.view===view){
@@ -560,8 +560,8 @@ function renderDetail(){
     '<div class="card"><h2>Daftar Pekerjaan</h2>';
   if(!items.length&&!(c.mesin||[]).length)h+='<div class="mut">Belum ada. Tandai di gambar atau pilih pekerjaan mesin.</div>';
   items.forEach(function(it,idx){
-    h+='<div class="workItem"><div class="numCircle">'+(it.kind==="point"?it.letter:it.disp)+'</div>'+
-      '<div class="grow"><b>'+TYPE_LABEL[it.type]+'</b> \u00B7 '+PANELS[it.panel]+
+    h+='<div class="workItem"><div class="numCircle">'+(it.kind==="point"?it.letter:it.panel)+'</div>'+
+      '<div class="grow"><b>'+TYPE_LABEL[it.type]+'</b> \u00B7 '+it.panel+'. '+PANELS[it.panel]+
       (it.kind==="point"?'<div class="mut">Titik '+it.letter+' (tampak '+it.point.view+')</div>':'')+
       '</div><button class="del" data-delwork="'+idx+'">\u2715</button></div>';
   });
@@ -688,7 +688,7 @@ function renderLabel(car,paperMm){
   var meas=document.createElement("canvas").getContext("2d");
   function linesFor(text,px,bold,maxW){meas.font=(bold?"800 ":"")+Math.round(px*s)+"px sans-serif";return wrapText(meas,text,maxW);}
   var bodyLines=items.map(function(it){
-    return (it.kind==="point"?it.letter:it.disp)+" \u00B7 "+TYPE_LABEL[it.type]+" \u2014 "+PANELS[it.panel];});
+    return (it.kind==="point"?it.letter:it.panel)+" \u00B7 "+TYPE_LABEL[it.type]+" \u2014 "+PANELS[it.panel];});
   var mesinLines=(car.mesin||[]).slice();
   var noteLines=car.catatan?linesFor("Catatan: "+car.catatan,27,false,CW):[];
   var extra=[];
