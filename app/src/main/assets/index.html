@@ -1323,14 +1323,18 @@ function renderDetail(){
 
 /* ===== Label canvas (hitam-putih, 576px=80mm / 384px=58mm) ===== */
 function makePattern(kind){
-  /* seperti foto cetakan awal: cat full = titik-titik rapat,
-     poles = titik-titik jarang */
+  /* cat full = arsir garis miring rapat (terbaca sebagai arsiran
+     di cetakan thermal), poles = titik-titik jarang */
   var pc=document.createElement("canvas");
   var x=pc.getContext("2d");x.fillStyle="#fff";x.fillStyle="#000";
   if(kind==="cat"){
-    pc.width=pc.height=7;x.fillStyle="#fff";x.fillRect(0,0,7,7);x.fillStyle="#000";
-    x.beginPath();x.arc(2,2,1.5,0,7);x.fill();
-    x.beginPath();x.arc(5.5,5.5,1.5,0,7);x.fill();
+    pc.width=pc.height=9;x.fillStyle="#fff";x.fillRect(0,0,9,9);
+    x.strokeStyle="#000";x.lineWidth=2.4;x.lineCap="square";
+    x.beginPath();
+    x.moveTo(-2.25,2.25);x.lineTo(2.25,-2.25);
+    x.moveTo(-2.25,11.25);x.lineTo(11.25,-2.25);
+    x.moveTo(6.75,11.25);x.lineTo(11.25,6.75);
+    x.stroke();
   }else{
     pc.width=pc.height=11;x.fillStyle="#fff";x.fillRect(0,0,11,11);x.fillStyle="#000";
     x.beginPath();x.arc(3,3,1.7,0,7);x.fill();
@@ -1493,7 +1497,7 @@ function renderLabel(car,paperMm){
     text(v[1],23,true);
     y+=drawDiagramCanvas(ctx,car,v[0],M,y,CW)+Math.round(8*s);
   });
-  wrapped("Panel titik padat = cat full panel. Panel titik jarang = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
+  wrapped("Panel diarsir = cat full panel. Panel titik-titik = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
   checklist("CAT / BODY",items.map(workLine));
   checklist("MESIN",(car.mesin||[]).slice());
   checklist("LAINNYA",(car.lainnya||[]).slice());
