@@ -84,8 +84,12 @@ h2{font-size:18px;margin:4px 0 8px}
 <script>
 "use strict";
 /*PURE_START*/
-var PANELS={1:"Bumper Depan",2:"Kap Mesin",3:"Fender Depan Kiri",4:"Fender Depan Kanan",5:"Pintu Depan Kiri",6:"Pintu Depan Kanan",7:"Pintu Belakang Kiri",8:"Pintu Belakang Kanan",9:"Quarter Belakang Kiri",10:"Quarter Belakang Kanan",11:"Atap",12:"Pintu Bagasi",13:"Bumper Belakang",14:"Spion Kiri",15:"Spion Kanan",16:"Listplang Kiri",17:"Listplang Kanan"};
+var PANELS={1:"Bumper depan",2:"Kap mesin",3:"Fender depan kiri",4:"Fender depan kanan",5:"Pintu depan kiri",6:"Pintu depan kanan",7:"Pintu belakang kiri",8:"Pintu belakang kanan",9:"Quarter belakang kiri",10:"Quarter belakang kanan",11:"Atap",12:"Pintu bagasi",13:"Bumper belakang",14:"Spion kiri",15:"Spion kanan",16:"Listplang kiri",17:"Listplang kanan"};
 var TYPE_LABEL={cat:"Cat Full",poles:"Poles",ngesol:"Ngesol",las:"Las",ketok:"Ketok"};
+var TYPE_SHORT={cat:"CAT FULL",poles:"POLES",ngesol:"NGESOL",las:"LAS",ketok:"KETOK"};
+/* Format daftar persis awal (foto cetakan + Receipt.tsx prototype):
+   "A. Pintu belakang kiri \u2014 NGESOL" / "3. Fender depan kiri \u2014 CAT FULL". */
+function workLine(it){return (it.kind==="point"?it.letter:it.panel)+". "+PANELS[it.panel]+" \u2014 "+TYPE_SHORT[it.type];}
 var TYPE_ORDER={cat:0,poles:1,ngesol:2,las:3,ketok:4};
 var STATUS={antre:"Antre",dikerjakan:"Dikerjakan",selesai:"Selesai",diambil:"Diambil"};
 var NEXT_STATUS={antre:["dikerjakan","\u25B6 Mulai Dikerjakan"],dikerjakan:["selesai","\u2713 Tandai Selesai"],selesai:["diambil","Mobil Sudah Diambil"],diambil:["antre","Kembali ke Antre"]};
@@ -138,10 +142,22 @@ function sortedWork(car){
   (car.panelJobs||[]).forEach(function(j){items.push({kind:"panel",panel:j.panel,type:j.type});});
   (car.points||[]).forEach(function(p){items.push({kind:"point",panel:p.panel,type:p.type,point:p,u:uOf(p)});});
   var RANK={1:0,2:1,3:2,4:3,14:4,15:5,5:6,6:7,16:8,17:9,11:10,7:11,8:12,9:13,10:14,12:15,13:16};
+  var VIEW_ORDER={kiri:0,kanan:1,depan:2,belakang:3,atas:4};
+  items.forEach(function(it,idx){it._idx=idx;});
   items.sort(function(a,b){
     if(RANK[a.panel]!==RANK[b.panel])return RANK[a.panel]-RANK[b.panel];
+    var bySpot=(a.kind==="point"?1:0)-(b.kind==="point"?1:0);
+    if(bySpot)return bySpot;
+    var va=a.point?VIEW_ORDER[a.point.view]:5,vb=b.point?VIEW_ORDER[b.point.view]:5;
+    if(va!==vb)return va-vb;
+    if(a.point&&b.point){
+      var top=a.point.view==="atas";
+      var byPos=top?(a.point.y-b.point.y)||(a.point.x-b.point.x)
+                   :(a.point.x-b.point.x)||(a.point.y-b.point.y);
+      if(byPos)return byPos;
+    }
     if(TYPE_ORDER[a.type]!==TYPE_ORDER[b.type])return TYPE_ORDER[a.type]-TYPE_ORDER[b.type];
-    return (a.u||0)-(b.u||0);
+    return a._idx-b._idx;
   });
   var li=0,seq={},nSeq=0;
   items.forEach(function(it){
@@ -999,7 +1015,7 @@ function geomFor(view,template){
 }
 if(typeof module!=="undefined"&&module.exports){
   module.exports={detectModel:detectModel,sortedWork:sortedWork,workedPanels:workedPanels,
-    geomFor:geomFor,PANELS:PANELS,letterFor:letterFor,centroid:centroid,
+    geomFor:geomFor,PANELS:PANELS,letterFor:letterFor,centroid:centroid,workLine:workLine,
     detectCarTemplateProto:detectCarTemplateProto,templateShapes:templateShapes};
 }
 /*PURE_END*/
@@ -1207,18 +1223,18 @@ function renderDetail(){
   if(!items.length&&!(c.mesin||[]).length&&!(c.lainnya||[]).length)h+='<div class="mut">Belum ada. Tandai di gambar atau pilih pekerjaan mesin.</div>';
   items.forEach(function(it,idx){
     h+='<div class="workItem"><div class="numCircle">'+(it.kind==="point"?it.letter:it.panel)+'</div>'+
-      '<div class="grow"><b>'+TYPE_LABEL[it.type]+'</b> \u00B7 '+it.panel+'. '+PANELS[it.panel]+
-      (it.kind==="point"?'<div class="mut">Titik '+it.letter+' (tampak '+it.point.view+')</div>':'')+
+      '<div class="grow"><b>'+esc(workLine(it))+'</b>'+
+      (it.kind==="point"?'<div class="mut">Tampak '+it.point.view+'</div>':'')+
       '</div><button class="del" data-delwork="'+idx+'">\u2715</button></div>';
   });
   (c.mesin||[]).forEach(function(m,idx){
     h+='<div class="workItem"><div class="numCircle" style="background:var(--blue)">M</div>'+
-      '<div class="grow"><b>'+esc(m)+'</b><div class="mut">Mesin / lainnya</div></div>'+
+      '<div class="grow"><b>'+esc(m)+'</b></div>'+
       '<button class="del" data-delmesin="'+idx+'">\u2715</button></div>';
   });
   (c.lainnya||[]).forEach(function(m,idx){
     h+='<div class="workItem"><div class="numCircle" style="background:#64748b">L</div>'+
-      '<div class="grow"><b>'+esc(m)+'</b><div class="mut">Lainnya</div></div>'+
+      '<div class="grow"><b>'+esc(m)+'</b></div>'+
       '<button class="del" data-dellainnya="'+idx+'">\u2715</button></div>';
   });
   h+='</div>'+
@@ -1477,10 +1493,8 @@ function renderLabel(car,paperMm){
     text(v[1],23,true);
     y+=drawDiagramCanvas(ctx,car,v[0],M,y,CW)+Math.round(8*s);
   });
-  wrapped("Nomor = nomor panel. Titik rapat = cat full, titik jarang = poles. Huruf A, B, C = titik ngesol/las/ketok setempat.",21,false);
-  checklist("CAT / BODY",items.map(function(it){
-    return (it.kind==="point"?it.letter:it.panel)+" \u00B7 "+TYPE_LABEL[it.type]+" \u2014 "+PANELS[it.panel];
-  }));
+  wrapped("Panel diarsir = cat full panel. Panel titik-titik = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
+  checklist("CAT / BODY",items.map(workLine));
   checklist("MESIN",(car.mesin||[]).slice());
   checklist("LAINNYA",(car.lainnya||[]).slice());
   if(car.catatan){
@@ -1489,7 +1503,6 @@ function renderLabel(car,paperMm){
     wrapped(car.catatan,25,false);
   }
   divider(true);
-  text("Centang kotak pakai pulpen kalau sudah beres.",21,false);
   text("Mekanik: ____________________",24,false);
   var H=Math.round(y+Math.round(28*s));
   var cv=document.createElement("canvas");cv.width=W;cv.height=H;
