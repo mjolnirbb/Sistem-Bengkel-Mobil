@@ -27,6 +27,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.Toast
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -34,6 +36,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
 import kotlin.concurrent.thread
 
@@ -54,7 +57,34 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         webView = WebView(this)
+        // WebView selalu memenuhi window, di semua orientasi/ukuran layar,
+        // rotasi, dan split screen. Tanpa layout params eksplisit, Android
+        // baru bisa menaruhnya dalam kotak kompatibilitas kecil di pojok
+        // kiri atas dengan sisa layar hitam.
+        webView.layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        webView.setBackgroundColor(Color.parseColor("#F4F6F8"))
         setContentView(webView)
+        // targetSdk 35: edge-to-edge dipaksakan, konten bisa masuk ke bawah
+        // status/navigation bar. Beri padding sebesar system bars + cutout
+        // supaya UI web tidak tertutup, dan padding ikut berubah saat rotasi.
+        webView.setOnApplyWindowInsetsListener { view, insets ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                view.setPadding(
+                    insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight, insets.systemWindowInsetBottom
+                )
+            }
+            insets
+        }
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -64,6 +94,8 @@ class MainActivity : Activity() {
             allowFileAccess = true            // hanya untuk aset lokal aplikasi sendiri
             allowContentAccess = false
             setSupportZoom(false)
+            useWideViewPort = true
+            loadWithOverviewMode = true
         }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -335,6 +367,7 @@ class MainActivity : Activity() {
                 val remoteCode = json.optInt("versionCode", 0)
                 val remoteName = json.optString("versionName", "")
                 val apkUrl = json.optString("apkUrl", "$UPDATE_BASE/app.apk")
+                val sha256 = json.optString("sha256", "")
                 val notes = json.optString("notes", "")
                 val localCode = currentVersionCode()
                 if (remoteCode > localCode) {
@@ -343,7 +376,7 @@ class MainActivity : Activity() {
                             .setTitle("Update Tersedia")
                             .setMessage("Versi baru $remoteName sudah ada." +
                                 if (notes.isNotEmpty()) "\n\n$notes" else "")
-                            .setPositiveButton("Update Sekarang") { _, _ -> downloadAndInstall(apkUrl) }
+                            .setPositiveButton("Update Sekarang") { _, _ -> downloadAndInstall(apkUrl, sha256) }
                             .setNegativeButton("Nanti", null)
                             .show()
                     }
@@ -356,26 +389,61 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun downloadAndInstall(apkUrl: String) {
+    private fun downloadAndInstall(apkUrl: String, expectedSha256: String) {
         toast("Mengunduh update...")
         thread(name = "bengkel-download") {
+            val dir = File(cacheDir, "update").apply { mkdirs() }
+            val apk = File(dir, "app.apk")
+            val part = File(dir, "app.apk.part")
             try {
-                val dir = File(cacheDir, "update").apply { mkdirs() }
-                val apk = File(dir, "app.apk")
                 val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000; readTimeout = 60000
                     instanceFollowRedirects = true
+                    setRequestProperty("Cache-Control", "no-cache")
                 }
                 if (conn.responseCode != 200) throw IllegalStateException("Unduhan menjawab ${conn.responseCode}")
+                val expected = conn.contentLengthLong
+                // Unduh ke file sementara dulu. File final app.apk hanya
+                // diganti setelah unduhan terbukti utuh, supaya installer
+                // tidak pernah menerima file setengah jalan ("package invalid").
                 conn.inputStream.use { input ->
-                    FileOutputStream(apk).use { output -> input.copyTo(output) }
+                    FileOutputStream(part).use { output -> input.copyTo(output) }
                 }
-                if (apk.length() < 100_000) throw IllegalStateException("File update tidak utuh")
+                if (part.length() < 100_000 || (expected > 0 && part.length() != expected)) {
+                    throw IllegalStateException("Unduhan tidak utuh, coba lagi")
+                }
+                if (expectedSha256.isNotEmpty() &&
+                    !sha256Hex(part).equals(expectedSha256, ignoreCase = true)) {
+                    throw IllegalStateException("File update tidak cocok dengan server, coba unduh lagi")
+                }
+                val info = packageManager.getPackageArchiveInfo(part.absolutePath, 0)
+                if (info == null || info.packageName != packageName) {
+                    throw IllegalStateException("File update rusak, coba unduh lagi")
+                }
+                if (apk.exists()) apk.delete()
+                if (!part.renameTo(apk)) {
+                    part.copyTo(apk, overwrite = true)
+                    part.delete()
+                }
                 runOnUiThread { installApk() }
             } catch (e: Exception) {
+                part.delete()
                 sendResult("update", false, "Gagal mengunduh update: ${e.message ?: "error"}. Coba lagi nanti.")
             }
         }
+    }
+
+    private fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun installApk() {

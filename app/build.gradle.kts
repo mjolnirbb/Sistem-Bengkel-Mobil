@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "com.bengkel.sistemmobil"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.bengkel.sistemmobil"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 35
         // Workflow GitHub Actions mengisi VERSION_CODE/VERSION_NAME dari run number.
         // Fallback lokal supaya build di komputer tetap jalan.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1

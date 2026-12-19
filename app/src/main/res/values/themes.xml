@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Bengkel" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Latar jendela sama dengan latar UI web (#f4f6f8), bukan hitam,
+             supaya tidak ada area hitam saat window berubah ukuran. -->
+        <item name="android:windowBackground">#F4F6F8</item>
         <item name="android:statusBarColor">#0F766E</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:navigationBarColor">#FFFFFF</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
