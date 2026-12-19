@@ -220,55 +220,72 @@ function centroid(pts){var x=0,y=0;pts.forEach(function(p){x+=p[0];y+=p[1];});re
 /* ===== Geometri diagram (dipakai SVG layar + canvas label) =====
    Proporsi beda nyata per model. Samping: 400x180, depan di kiri.
    Depan/belakang: 300x190. Atas: 400x200, depan di kiri. */
+/* Proporsi dari referensi dimensi nyata (panjang x tinggi x wheelbase mm):
+   Livina 4510x1695 wb2775, Avanza 4190x1695 wb2655,
+   Rush 4435x1705 wb2685, Innova Reborn 4735x1795 wb2750.
+   Outline digambar vektor sendiri mengikuti siluet MPV/SUV aslinya:
+   kap pendek menurun, kaca depan landai, atap rata, kaca belakang landai,
+   overhang depan/belakang pendek. */
 var PROFILE={
-  livina:{noseX:14,roof:56,hood:96,nose:112,bottom:142,ground:166,wr:25,wx1:82,wx2:320,cowl:154,roofF:196,roofR:306,rearTopX:366,rearTopY:98,rearX:388,hw:96,rw:76,topHalf:74},
-  avanza:{noseX:40,roof:46,hood:92,nose:106,bottom:136,ground:166,wr:25,wx1:78,wx2:318,cowl:128,roofF:160,roofR:330,rearTopX:378,rearTopY:60,rearX:388,hw:100,rw:80,topHalf:78},
-  rush:{noseX:28,roof:42,hood:86,nose:102,bottom:122,ground:168,wr:31,wx1:80,wx2:320,cowl:136,roofF:170,roofR:326,rearTopX:376,rearTopY:56,rearX:388,hw:104,rw:82,topHalf:82},
-  innova:{noseX:12,roof:50,hood:90,nose:106,bottom:138,ground:168,wr:27,wx1:84,wx2:328,cowl:152,roofF:188,roofR:340,rearTopX:380,rearTopY:68,rearX:390,hw:110,rw:86,topHalf:86},
-  generic:{noseX:34,roof:48,hood:90,nose:106,bottom:138,ground:166,wr:26,wx1:80,wx2:320,cowl:130,roofF:162,roofR:328,rearTopX:378,rearTopY:62,rearX:388,hw:102,rw:80,topHalf:80}
+  livina:{roof:40,hoodY:94,noseY:110,bottom:140,ground:168,wr:27,wx1:86,wx2:315,cowl:108,roofF:164,roofR:316,tailX:384,tailY:76,hw:98,rw:78,topHalf:76},
+  avanza:{roof:38,hoodY:92,noseY:106,bottom:138,ground:168,wr:26,wx1:82,wx2:318,cowl:100,roofF:148,roofR:326,tailX:384,tailY:58,hw:94,rw:76,topHalf:74},
+  rush:{roof:36,hoodY:88,noseY:102,bottom:132,ground:168,wr:30,wx1:84,wx2:309,cowl:104,roofF:152,roofR:322,tailX:384,tailY:56,hw:98,rw:78,topHalf:76},
+  innova:{roof:42,hoodY:96,noseY:112,bottom:142,ground:168,wr:28,wx1:92,wx2:308,cowl:116,roofF:172,roofR:322,tailX:386,tailY:72,hw:104,rw:82,topHalf:82},
+  generic:{roof:40,hoodY:94,noseY:108,bottom:140,ground:168,wr:27,wx1:84,wx2:314,cowl:106,roofF:158,roofR:320,tailX:384,tailY:66,hw:98,rw:78,topHalf:76}
 };
-function archPts(cx,cy,r){var p=[];for(var a=0;a<=180;a+=15){var rad=a*Math.PI/180;p.push([cx+r*Math.cos(rad),cy-r*Math.sin(rad)]);}return p;}
+function curve(pts,seg){ /* Catmull-Rom sampling, garis halus bukan patah-patah */
+  seg=seg||6;var out=[];
+  for(var i=0;i<pts.length-1;i++){
+    var p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+    for(var j=0;j<seg;j++){var t=j/seg,t2=t*t,t3=t2*t;
+      out.push([0.5*((2*p1[0])+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),
+                0.5*((2*p1[1])+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)]);}
+  }
+  out.push(pts[pts.length-1]);return out;
+}
+function archPts(cx,cy,r){var p=[];for(var a=0;a<=180;a+=12){var rad=a*Math.PI/180;p.push([cx+r*Math.cos(rad),cy-r*Math.sin(rad)]);}return p;}
 function wheelDetails(cx,cy,r){return[
   {t:"circle",cx:cx,cy:cy,r:r,fill:"tire"},
-  {t:"circle",cx:cx,cy:cy,r:r*0.55,fill:"hub"},
-  {t:"circle",cx:cx,cy:cy,r:r*0.16,fill:"none"}];}
-function sideGeom(fam,gen,side){ /* side: 'kiri'|'kanan' */
+  {t:"circle",cx:cx,cy:cy,r:r*0.58,fill:"hub"},
+  {t:"circle",cx:cx,cy:cy,r:r*0.18,fill:"none"}];}
+function sideGeom(fam,gen,side){
   var P=PROFILE[fam]||PROFILE.generic;
-  var belt=P.roof+42, doorFx=P.cowl+8, midX=doorFx+78, rearDoorEnd=P.wx2-16;
-  var cy=P.ground-P.wr, archR=P.wr+8, nx=P.noseX;
+  var belt=P.roof+44, doorFx=P.cowl+14, midX=doorFx+80, rearDoorEnd=P.wx2-18;
+  var cy=P.ground-P.wr, archR=P.wr+7;
   var L=(side==="kiri");
   var fF=L?3:4,pD=L?5:6,pB=L?7:8,fB=L?9:10,sp=L?14:15,lis=L?16:17;
-  /* siluet bodi utuh dulu, biar tidak ada celah antar panel */
-  var base=[[nx+4,P.nose],[nx+22,P.hood],[P.cowl,P.hood-4],[P.roofF+14,P.roof],[P.roofR-4,P.roof],
-            [P.rearTopX,P.rearTopY],[P.rearX-2,P.rearTopY+26],[P.rearX,P.bottom-6],[P.rearX-8,P.bottom],
-            [nx+16,P.bottom],[nx,P.bottom-14],[nx,P.nose+12]];
+  var noseX=16, tailX=P.tailX;
+  /* siluet utuh halus: hidung -> kap -> kaca depan -> atap -> kaca belakang -> ekor */
+  var topLine=curve([[noseX+2,P.noseY],[noseX+16,P.hoodY+2],[70,P.hoodY-2],[P.cowl,P.hoodY-6],
+    [(P.cowl+P.roofF)/2,(P.hoodY+P.roof)/2-4],[P.roofF,P.roof+2],[(P.roofF+P.roofR)/2,P.roof],
+    [P.roofR,P.roof+2],[(P.roofR+tailX)/2,(P.roof+P.tailY)/2],[tailX-4,P.tailY+16],[tailX,P.tailY+40]]);
+  var base=topLine.concat(curve([[tailX,P.bottom-8],[tailX-8,P.bottom],[noseX+18,P.bottom],[noseX,P.bottom-16],[noseX+2,P.noseY]]));
   var panels=[
-    {id:11,pts:[[P.roofF+10,P.roof+11],[P.roofF+20,P.roof],[P.roofR-16,P.roof],[P.roofR-8,P.roof+11]]},
-    {id:12,pts:[[P.roofR-8,P.roof+11],[P.roofR+18,P.roof+10],[P.rearTopX,P.rearTopY],[P.rearX-2,P.rearTopY+26],[P.rearX,belt+16],[rearDoorEnd+46,belt+2],[P.roofR+8,belt-2]]},
-    {id:2,pts:[[nx+6,P.nose-4],[nx+24,P.hood],[P.cowl,P.hood-4],[doorFx,belt+4],[nx+44,belt+6],[nx+10,P.nose+8]]},
-    {id:fF,pts:[[nx+2,P.nose+6],[nx+44,belt+6],[doorFx,belt+2],[doorFx,P.bottom],[P.wx1+archR,P.bottom],[P.wx1+archR,cy]].concat(archPts(P.wx1,cy,archR)).concat([[P.wx1-archR,P.bottom],[nx+4,P.bottom-4]])},
-    {id:pD,pts:[[doorFx,belt+2],[P.roofF+18,P.roof+11],[midX-3,P.roof+11],[midX-3,P.bottom],[doorFx,P.bottom]]},
-    {id:pB,pts:[[midX+3,P.roof+11],[P.roofR-2,P.roof+11],[rearDoorEnd+24,belt],[rearDoorEnd,P.bottom],[midX+3,P.bottom]]},
-    {id:fB,pts:[[rearDoorEnd,belt],[rearDoorEnd+46,belt+2],[P.rearX,belt+16],[P.rearX,P.bottom],[P.wx2+archR,P.bottom],[P.wx2+archR,cy]].concat(archPts(P.wx2,cy,archR)).concat([[P.wx2-archR,P.bottom],[rearDoorEnd,P.bottom]])},
-    {id:1,pts:[[nx-2,P.nose+14],[nx+42,P.nose+12],[nx+44,P.bottom+2],[nx+2,P.bottom+3],[nx-2,P.bottom-12]]},
-    {id:13,pts:[[P.rearX-36,belt+18],[P.rearX,belt+14],[P.rearX+2,P.bottom+2],[P.rearX-38,P.bottom+2]]},
-    {id:lis,pts:[[P.wx1+archR+4,P.bottom-9],[P.wx2-archR-4,P.bottom-9],[P.wx2-archR-4,P.bottom+1],[P.wx1+archR+4,P.bottom+1]]},
-    {id:sp,pts:[[doorFx-6,belt-17],[doorFx+16,belt-19],[doorFx+18,belt-3],[doorFx-2,belt-1]]}
+    {id:11,pts:curve([[P.roofF+4,P.roof+10],[P.roofF+16,P.roof],[P.roofR-10,P.roof],[P.roofR+2,P.roof+10]]).concat([[P.roofF+4,P.roof+10]])},
+    {id:12,pts:curve([[P.roofR+2,P.roof+10],[P.roofR+22,P.roof+12],[(P.roofR+tailX)/2,(P.roof+P.tailY)/2+4],[tailX-2,P.tailY+18],[tailX,belt+14],[rearDoorEnd+44,belt],[P.roofR+10,belt-4]]).concat([[P.roofR+2,P.roof+10]])},
+    {id:2,pts:curve([[noseX+8,P.noseY-2],[noseX+22,P.hoodY],[72,P.hoodY-3],[P.cowl+4,P.hoodY-5],[doorFx,belt+2],[noseX+52,belt+4],[noseX+14,P.noseY+6]]).concat([[noseX+8,P.noseY-2]])},
+    {id:fF,pts:curve([[noseX+2,P.noseY+4],[noseX+52,belt+4],[doorFx,belt+2],[doorFx,P.bottom],[P.wx1+archR,P.bottom],[P.wx1+archR,cy]]).concat(archPts(P.wx1,cy,archR)).concat(curve([[P.wx1-archR,P.bottom],[noseX+6,P.bottom-4],[noseX+2,P.noseY+4]]))},
+    {id:pD,pts:curve([[doorFx,belt+2],[P.roofF+10,P.roof+10],[midX-3,P.roof+10],[midX-3,P.bottom],[doorFx,P.bottom]]).concat([[doorFx,belt+2]])},
+    {id:pB,pts:curve([[midX+3,P.roof+10],[P.roofR-4,P.roof+10],[rearDoorEnd+26,belt],[rearDoorEnd,P.bottom],[midX+3,P.bottom]]).concat([[midX+3,P.roof+10]])},
+    {id:fB,pts:curve([[rearDoorEnd,belt],[rearDoorEnd+44,belt],[tailX,belt+14],[tailX,P.bottom],[P.wx2+archR,P.bottom],[P.wx2+archR,cy]]).concat(archPts(P.wx2,cy,archR)).concat(curve([[P.wx2-archR,P.bottom],[rearDoorEnd,P.bottom],[rearDoorEnd,belt]]))},
+    {id:1,pts:curve([[noseX-2,P.noseY+16],[noseX+40,P.noseY+14],[noseX+42,P.bottom+2],[noseX+4,P.bottom+3],[noseX-2,P.bottom-12]]).concat([[noseX-2,P.noseY+16]])},
+    {id:13,pts:curve([[tailX-34,belt+16],[tailX,belt+14],[tailX+2,P.bottom+2],[tailX-36,P.bottom+2]]).concat([[tailX-34,belt+16]])},
+    {id:lis,pts:[[P.wx1+archR+4,P.bottom-8],[P.wx2-archR-4,P.bottom-8],[P.wx2-archR-4,P.bottom+1],[P.wx1+archR+4,P.bottom+1]]},
+    {id:sp,pts:curve([[doorFx-8,belt-16],[doorFx+14,belt-18],[doorFx+17,belt-4],[doorFx-2,belt-2]]).concat([[doorFx-8,belt-16]])}
   ];
   var det=[];
-  det.push({t:"poly",fill:"window",pts:[[P.cowl+2,P.hood-6],[P.roofF+14,P.roof+12],[P.roofF+28,P.roof+12],[doorFx+18,belt-2]]});
-  det.push({t:"poly",fill:"window",pts:[[doorFx+22,belt-3],[P.roofF+32,P.roof+13],[midX-10,P.roof+13],[midX-10,belt-3]]});
-  det.push({t:"poly",fill:"window",pts:[[midX+9,belt-3],[midX+9,P.roof+13],[P.roofR-16,P.roof+13],[rearDoorEnd+8,belt-3]]});
-  det.push({t:"line",pts:[[midX,P.roof+11],[midX,P.bottom]]});
-  det.push({t:"line",pts:[[midX-34,belt+12],[midX-16,belt+12]]});
-  det.push({t:"line",pts:[[rearDoorEnd-30,belt+12],[rearDoorEnd-12,belt+12]]});
-  if(gen===0)det.push({t:"poly",fill:"lamp",pts:[[nx+2,P.nose-1],[nx+28,P.hood+5],[nx+30,P.nose+9],[nx+4,P.nose+10]]});
-  else if(gen===1)det.push({t:"poly",fill:"lamp",pts:[[nx+2,P.nose-4],[nx+44,P.hood+2],[nx+38,P.nose+10],[nx+4,P.nose+11]]});
-  else det.push({t:"poly",fill:"lamp",pts:[[nx+2,P.nose-6],[nx+58,P.hood-2],[nx+46,P.nose+8],[nx+4,P.nose+10]]});
-  if(fam==="rush"&&gen===0)det.push({t:"poly",fill:"lamp",pts:[[P.rearX-16,P.rearTopY+30],[P.rearX-1,P.rearTopY+34],[P.rearX-1,belt+20],[P.rearX-16,belt+18]]});
-  else det.push({t:"poly",fill:"lamp",pts:[[P.rearX-30,belt-2],[P.rearX-1,belt+2],[P.rearX-1,belt+16],[P.rearX-28,belt+14]]});
-  if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(P.rearX-2,belt+34,24));
-  if(fam==="rush"&&gen>=1)det.push({t:"line",pts:[[P.roofF+24,P.roof-5],[P.roofR-16,P.roof-5]]});
+  det.push({t:"poly",fill:"window",pts:curve([[P.cowl+6,P.hoodY-4],[P.roofF+12,P.roof+11],[doorFx+20,belt-2]]).concat([[P.cowl+6,P.hoodY-4]])});
+  det.push({t:"poly",fill:"window",pts:curve([[doorFx+24,belt-3],[P.roofF+28,P.roof+12],[midX-10,P.roof+12],[midX-10,belt-3]]).concat([[doorFx+24,belt-3]])});
+  det.push({t:"poly",fill:"window",pts:curve([[midX+9,belt-3],[midX+9,P.roof+12],[P.roofR-12,P.roof+12],[rearDoorEnd+10,belt-3]]).concat([[midX+9,belt-3]])});
+  det.push({t:"poly",fill:"window",pts:curve([[P.roofR+16,P.roof+14],[(P.roofR+tailX)/2+8,(P.roof+P.tailY)/2+6],[tailX-14,P.tailY+22],[rearDoorEnd+34,belt-4]]).concat([[P.roofR+16,P.roof+14]])});
+  det.push({t:"line",pts:[[midX,P.roof+10],[midX,P.bottom]]});
+  det.push({t:"line",pts:[[midX-32,belt+12],[midX-15,belt+12]]});
+  det.push({t:"line",pts:[[rearDoorEnd-28,belt+12],[rearDoorEnd-11,belt+12]]});
+  det.push({t:"line",pts:curve([[noseX+30,belt+22],[160,belt+18],[300,belt+20],[tailX-24,belt+26]])});
+  det.push({t:"poly",fill:"lamp",pts:curve([[noseX+3,P.noseY-3],[noseX+38,P.hoodY+1],[noseX+44,P.noseY+8],[noseX+6,P.noseY+10]]).concat([[noseX+3,P.noseY-3]])});
+  det.push({t:"poly",fill:"lamp",pts:curve([[tailX-30,belt-4],[tailX-1,belt],[tailX-1,belt+15],[tailX-28,belt+13]]).concat([[tailX-30,belt-4]])});
+  if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(tailX-4,belt+36,23));
+  if(fam==="rush"&&gen>=1)det.push({t:"line",pts:curve([[P.roofF+20,P.roof-5],[P.roofR-14,P.roof-5]])});
   det=det.concat(wheelDetails(P.wx1,cy,P.wr)).concat(wheelDetails(P.wx2,cy,P.wr));
   det.push({t:"line",pts:[[8,P.ground+3],[394,P.ground+3]]});
   if(side==="kanan"){
@@ -283,90 +300,83 @@ function sideGeom(fam,gen,side){ /* side: 'kiri'|'kanan' */
 }
 function frontRearGeom(fam,gen,rear){
   var P=PROFILE[fam]||PROFILE.generic,cx=150,ground=174;
-  var roofY=ground-(P.ground-P.roof)-26, beltY=roofY+54, hoodY=beltY+16, bottom=ground-(P.ground-P.bottom);
-  var hw=P.hw,rw=P.rw;
+  var roofY=30,beltY=86,hoodY=102,bottom=150,hw=P.hw,rw=P.rw;
   var panels,det=[];
+  var base=curve([[cx-hw,bottom],[cx-hw-2,hoodY+18],[cx-hw+8,beltY],[cx-rw-6,roofY+16],[cx-rw+18,roofY],
+    [cx+rw-18,roofY],[cx+rw+6,roofY+16],[cx+hw-8,beltY],[cx+hw+2,hoodY+18],[cx+hw,bottom],[cx-hw,bottom]]);
   if(!rear){
     panels=[
-      {id:11,pts:[[cx-rw,roofY+12],[cx-rw+14,roofY],[cx+rw-14,roofY],[cx+rw,roofY+12],[cx+rw-8,roofY+16],[cx-rw+8,roofY+16]]},
-      {id:2,pts:[[cx-rw+6,beltY],[cx+rw-6,beltY],[cx+hw-16,hoodY+8],[cx-hw+16,hoodY+8]]},
-      {id:3,pts:[[cx-hw,hoodY],[cx-hw+16,hoodY+8],[cx-hw+18,bottom-24],[cx-hw,bottom-20]]},
-      {id:4,pts:[[cx+hw,hoodY],[cx+hw-16,hoodY+8],[cx+hw-18,bottom-24],[cx+hw,bottom-20]]},
-      {id:1,pts:[[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-6,bottom+4],[cx-hw+6,bottom+4]]},
-      {id:14,pts:[[cx-hw-16,beltY-18],[cx-rw-2,beltY-14],[cx-rw-2,beltY+2],[cx-hw-14,beltY]]},
-      {id:15,pts:[[cx+hw+16,beltY-18],[cx+rw+2,beltY-14],[cx+rw+2,beltY+2],[cx+hw+14,beltY]]}
+      {id:11,pts:curve([[cx-rw+2,roofY+12],[cx-rw+18,roofY],[cx+rw-18,roofY],[cx+rw-2,roofY+12],[cx+rw-10,roofY+16],[cx-rw+10,roofY+16]]).concat([[cx-rw+2,roofY+12]])},
+      {id:2,pts:curve([[cx-rw+8,beltY],[cx+rw-8,beltY],[cx+hw-18,hoodY+10],[cx-hw+18,hoodY+10]]).concat([[cx-rw+8,beltY]])},
+      {id:3,pts:curve([[cx-hw,hoodY],[cx-hw+18,hoodY+10],[cx-hw+20,bottom-24],[cx-hw,bottom-20]]).concat([[cx-hw,hoodY]])},
+      {id:4,pts:curve([[cx+hw,hoodY],[cx+hw-18,hoodY+10],[cx+hw-20,bottom-24],[cx+hw,bottom-20]]).concat([[cx+hw,hoodY]])},
+      {id:1,pts:curve([[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-8,bottom+4],[cx-hw+8,bottom+4]]).concat([[cx-hw,bottom-26]])},
+      {id:14,pts:curve([[cx-hw-18,beltY-16],[cx-rw-2,beltY-12],[cx-rw-2,beltY+4],[cx-hw-16,beltY+2]]).concat([[cx-hw-18,beltY-16]])},
+      {id:15,pts:curve([[cx+hw+18,beltY-16],[cx+rw+2,beltY-12],[cx+rw+2,beltY+4],[cx+hw+16,beltY+2]]).concat([[cx+hw+18,beltY-16]])}
     ];
-    det.push({t:"poly",fill:"window",pts:[[cx-rw+8,roofY+16],[cx+rw-8,roofY+16],[cx+rw+2,beltY-2],[cx-rw-2,beltY-2]]});
-    var bigGrille=(fam==="innova"&&gen===2)||(fam==="rush"&&gen>=1)||(fam==="avanza"&&gen===3)||(fam==="livina"&&gen===2);
-    var gw=bigGrille?52:38, gh=bigGrille?30:18, gy=hoodY+10;
+    det.push({t:"poly",fill:"window",pts:curve([[cx-rw+10,roofY+16],[cx+rw-10,roofY+16],[cx+rw,beltY-2],[cx-rw,beltY-2]]).concat([[cx-rw+10,roofY+16]])});
+    var bigGrille=(fam==="innova")||(fam==="rush"&&gen>=1)||(fam==="avanza"&&gen>=2)||(fam==="livina"&&gen===2);
+    var gw=bigGrille?50:36,gh=bigGrille?28:17,gy=hoodY+12;
     det.push({t:"rect",x:cx-gw,y:gy,w:gw*2,h:gh,fill:"grille"});
     for(var i=1;i<=(bigGrille?4:2);i++)det.push({t:"line",pts:[[cx-gw+4,gy+gh*i/(bigGrille?5:3)],[cx+gw-4,gy+gh*i/(bigGrille?5:3)]]});
-    if(gen===0){
-      det.push({t:"rect",x:cx-hw+6,y:hoodY+8,w:34,h:18,fill:"lamp"});
-      det.push({t:"rect",x:cx+hw-40,y:hoodY+8,w:34,h:18,fill:"lamp"});
-    }else{
-      det.push({t:"poly",fill:"lamp",pts:[[cx-hw+4,hoodY+12],[cx-gw-6,hoodY+6],[cx-gw-2,hoodY+22],[cx-hw+10,hoodY+26]]});
-      det.push({t:"poly",fill:"lamp",pts:[[cx+hw-4,hoodY+12],[cx+gw+6,hoodY+6],[cx+gw+2,hoodY+22],[cx+hw-10,hoodY+26]]});
-    }
-    det.push({t:"rect",x:cx-26,y:bottom-20,w:52,h:15,fill:"none"}); /* plat */
+    det.push({t:"poly",fill:"lamp",pts:curve([[cx-hw+5,hoodY+14],[cx-gw-8,hoodY+8],[cx-gw-3,hoodY+24],[cx-hw+12,hoodY+27]]).concat([[cx-hw+5,hoodY+14]])});
+    det.push({t:"poly",fill:"lamp",pts:curve([[cx+hw-5,hoodY+14],[cx+gw+8,hoodY+8],[cx+gw+3,hoodY+24],[cx+hw-12,hoodY+27]]).concat([[cx+hw-5,hoodY+14]])});
+    det.push({t:"rect",x:cx-26,y:bottom-20,w:52,h:15,fill:"none"});
   }else{
     panels=[
-      {id:11,pts:[[cx-rw,roofY+12],[cx-rw+14,roofY],[cx+rw-14,roofY],[cx+rw,roofY+12],[cx+rw-8,roofY+16],[cx-rw+8,roofY+16]]},
-      {id:12,pts:[[cx-rw+4,beltY-6],[cx+rw-4,beltY-6],[cx+hw-18,bottom-26],[cx-hw+18,bottom-26]]},
-      {id:9,pts:[[cx-hw,beltY-2],[cx-hw+18,bottom-26],[cx-hw,bottom-22]]},
-      {id:10,pts:[[cx+hw,beltY-2],[cx+hw-18,bottom-26],[cx+hw,bottom-22]]},
-      {id:13,pts:[[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-6,bottom+4],[cx-hw+6,bottom+4]]}
+      {id:11,pts:curve([[cx-rw+2,roofY+12],[cx-rw+18,roofY],[cx+rw-18,roofY],[cx+rw-2,roofY+12],[cx+rw-10,roofY+16],[cx-rw+10,roofY+16]]).concat([[cx-rw+2,roofY+12]])},
+      {id:12,pts:curve([[cx-rw+6,beltY-6],[cx+rw-6,beltY-6],[cx+hw-20,bottom-26],[cx-hw+20,bottom-26]]).concat([[cx-rw+6,beltY-6]])},
+      {id:9,pts:curve([[cx-hw,beltY-2],[cx-hw+20,bottom-26],[cx-hw,bottom-22]]).concat([[cx-hw,beltY-2]])},
+      {id:10,pts:curve([[cx+hw,beltY-2],[cx+hw-20,bottom-26],[cx+hw,bottom-22]]).concat([[cx+hw,bottom-22]])},
+      {id:13,pts:curve([[cx-hw,bottom-26],[cx+hw,bottom-26],[cx+hw-8,bottom+4],[cx-hw+8,bottom+4]]).concat([[cx-hw,bottom-26]])}
     ];
-    det.push({t:"poly",fill:"window",pts:[[cx-rw+10,roofY+16],[cx+rw-10,roofY+16],[cx+rw-2,beltY-8],[cx-rw+2,beltY-8]]});
-    if(gen===0){
-      det.push({t:"rect",x:cx-hw+5,y:beltY+2,w:20,h:36,fill:"lamp"});
-      det.push({t:"rect",x:cx+hw-25,y:beltY+2,w:20,h:36,fill:"lamp"});
-    }else{
-      det.push({t:"poly",fill:"lamp",pts:[[cx-hw+4,beltY],[cx-hw+44,beltY+6],[cx-hw+42,beltY+20],[cx-hw+6,beltY+18]]});
-      det.push({t:"poly",fill:"lamp",pts:[[cx+hw-4,beltY],[cx+hw-44,beltY+6],[cx+hw-42,beltY+20],[cx+hw-6,beltY+18]]});
-    }
-    if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(cx,beltY+34,34)); /* ban serep */
+    det.push({t:"poly",fill:"window",pts:curve([[cx-rw+12,roofY+16],[cx+rw-12,roofY+16],[cx+rw-4,beltY-8],[cx-rw+4,beltY-8]]).concat([[cx-rw+12,roofY+16]])});
+    det.push({t:"poly",fill:"lamp",pts:curve([[cx-hw+5,beltY],[cx-hw+44,beltY+6],[cx-hw+42,beltY+21],[cx-hw+7,beltY+19]]).concat([[cx-hw+5,beltY]])});
+    det.push({t:"poly",fill:"lamp",pts:curve([[cx+hw-5,beltY],[cx+hw-44,beltY+6],[cx+hw-42,beltY+21],[cx+hw-7,beltY+19]]).concat([[cx+hw-5,beltY]])});
+    if(fam==="rush"&&gen===0)det=det.concat(wheelDetails(cx,beltY+36,33));
     else det.push({t:"rect",x:cx-26,y:bottom-52,w:52,h:15,fill:"none"});
   }
-  det.push({t:"rect",x:cx-hw+2,y:bottom-6,w:24,h:ground-bottom+8,fill:"tire"});
-  det.push({t:"rect",x:cx+hw-26,y:bottom-6,w:24,h:ground-bottom+8,fill:"tire"});
+  det.push({t:"rect",x:cx-hw+4,y:bottom-6,w:24,h:ground-bottom+8,fill:"tire"});
+  det.push({t:"rect",x:cx+hw-28,y:bottom-6,w:24,h:ground-bottom+8,fill:"tire"});
   det.push({t:"line",pts:[[16,ground+3],[284,ground+3]]});
-  return{w:300,h:190,panels:panels,details:det};
+  return{w:300,h:190,base:base,panels:panels,details:det};
 }
 function topGeom(fam,gen){
-  var P=PROFILE[fam]||PROFILE.generic,cy=100,half=P.topHalf,roofHalf=half-24;
-  var kapEnd=P.cowl+6,roofStart=P.roofF+8,roofEnd=P.roofR-6,bagStart=P.rearTopX-18;
-  var midX=Math.round((P.roofF+P.roofR)/2)+6;
+  var P=PROFILE[fam]||PROFILE.generic,cy=100,half=P.topHalf,roofHalf=half-22;
+  var kapEnd=P.cowl+4,roofStart=P.roofF+6,roofEnd=P.roofR-4,bagStart=P.tailX-34;
+  var midX=Math.round((P.roofF+P.roofR)/2)+4;
+  var base=curve([[16,cy-half+22],[30,cy-half+8],[90,cy-half+2],[300,cy-half+2],[372,cy-half+12],[386,cy-30],
+    [386,cy+30],[372,cy+half-12],[300,cy+half-2],[90,cy+half-2],[30,cy+half-8],[16,cy+half-22],[16,cy-half+22]]);
   var panels=[
-    {id:1,pts:[[12,cy-half+16],[34,cy-half+8],[34,cy+half-8],[12,cy+half-16]]},
-    {id:2,pts:[[34,cy-half+14],[kapEnd,cy-half+20],[kapEnd,cy+half-20],[34,cy+half-14]]},
-    {id:3,pts:[[34,cy-half+8],[kapEnd,cy-half+6],[kapEnd,cy-half+20],[34,cy-half+14]]},
-    {id:4,pts:[[34,cy+half-8],[kapEnd,cy+half-6],[kapEnd,cy+half-20],[34,cy+half-14]]},
-    {id:5,pts:[[kapEnd,cy-half+6],[midX,cy-half+4],[midX,cy-roofHalf],[roofStart,cy-roofHalf],[kapEnd,cy-half+20]]},
-    {id:6,pts:[[kapEnd,cy+half-6],[midX,cy+half-4],[midX,cy+roofHalf],[roofStart,cy+roofHalf],[kapEnd,cy+half-20]]},
-    {id:7,pts:[[midX,cy-half+4],[bagStart,cy-half+8],[roofEnd,cy-roofHalf],[midX,cy-roofHalf]]},
-    {id:8,pts:[[midX,cy+half-4],[bagStart,cy+half-8],[roofEnd,cy+roofHalf],[midX,cy+roofHalf]]},
-    {id:11,pts:[[roofStart,cy-roofHalf],[roofEnd,cy-roofHalf],[roofEnd,cy+roofHalf],[roofStart,cy+roofHalf]]},
-    {id:9,pts:[[bagStart,cy-half+8],[P.rearX-16,cy-half+12],[P.rearX-16,cy-roofHalf+6],[roofEnd,cy-roofHalf]]},
-    {id:10,pts:[[bagStart,cy+half-8],[P.rearX-16,cy+half-12],[P.rearX-16,cy+roofHalf-6],[roofEnd,cy+roofHalf]]},
-    {id:12,pts:[[bagStart,cy-roofHalf+4],[P.rearX-16,cy-roofHalf+6],[P.rearX-16,cy+roofHalf-6],[bagStart,cy+roofHalf-4]]},
-    {id:13,pts:[[P.rearX-16,cy-half+12],[P.rearX,cy-half+18],[P.rearX,cy+half-18],[P.rearX-16,cy+half-12]]},
-    {id:14,pts:[[kapEnd-6,cy-half-14],[kapEnd+12,cy-half-14],[kapEnd+12,cy-half+4],[kapEnd-4,cy-half+4]]},
-    {id:15,pts:[[kapEnd-6,cy+half+14],[kapEnd+12,cy+half+14],[kapEnd+12,cy+half-4],[kapEnd-4,cy+half-4]]}
+    {id:1,pts:curve([[12,cy-half+20],[34,cy-half+9],[34,cy+half-9],[12,cy+half-20]]).concat([[12,cy-half+20]])},
+    {id:2,pts:curve([[34,cy-half+15],[kapEnd,cy-half+20],[kapEnd,cy+half-20],[34,cy+half-15]]).concat([[34,cy-half+15]])},
+    {id:3,pts:[[34,cy-half+9],[kapEnd,cy-half+7],[kapEnd,cy-half+20],[34,cy-half+15]]},
+    {id:4,pts:[[34,cy+half-9],[kapEnd,cy+half-7],[kapEnd,cy+half-20],[34,cy+half-15]]},
+    {id:5,pts:curve([[kapEnd,cy-half+7],[midX,cy-half+5],[midX,cy-roofHalf],[roofStart,cy-roofHalf],[kapEnd,cy-half+20]]).concat([[kapEnd,cy-half+7]])},
+    {id:6,pts:curve([[kapEnd,cy+half-7],[midX,cy+half-5],[midX,cy+roofHalf],[roofStart,cy+roofHalf],[kapEnd,cy+half-20]]).concat([[kapEnd,cy+half-7]])},
+    {id:7,pts:curve([[midX,cy-half+5],[bagStart,cy-half+9],[roofEnd,cy-roofHalf],[midX,cy-roofHalf]]).concat([[midX,cy-half+5]])},
+    {id:8,pts:curve([[midX,cy+half-5],[bagStart,cy+half-9],[roofEnd,cy+roofHalf],[midX,cy+roofHalf]]).concat([[midX,cy+half-5]])},
+    {id:11,pts:curve([[roofStart,cy-roofHalf],[roofEnd,cy-roofHalf],[roofEnd,cy+roofHalf],[roofStart,cy+roofHalf]]).concat([[roofStart,cy-roofHalf]])},
+    {id:9,pts:curve([[bagStart,cy-half+9],[P.tailX-16,cy-half+13],[P.tailX-16,cy-roofHalf+6],[roofEnd,cy-roofHalf]]).concat([[bagStart,cy-half+9]])},
+    {id:10,pts:curve([[bagStart,cy+half-9],[P.tailX-16,cy+half-13],[P.tailX-16,cy+roofHalf-6],[roofEnd,cy+roofHalf]]).concat([[bagStart,cy+half-9]])},
+    {id:12,pts:curve([[bagStart,cy-roofHalf+4],[P.tailX-16,cy-roofHalf+6],[P.tailX-16,cy+roofHalf-6],[bagStart,cy+roofHalf-4]]).concat([[bagStart,cy-roofHalf+4]])},
+    {id:13,pts:curve([[P.tailX-16,cy-half+13],[P.tailX,cy-half+19],[P.tailX,cy+half-19],[P.tailX-16,cy+half-13]]).concat([[P.tailX-16,cy-half+13]])},
+    {id:14,pts:curve([[kapEnd-6,cy-half-14],[kapEnd+12,cy-half-14],[kapEnd+12,cy-half+4],[kapEnd-4,cy-half+4]]).concat([[kapEnd-6,cy-half-14]])},
+    {id:15,pts:curve([[kapEnd-6,cy+half+14],[kapEnd+12,cy+half+14],[kapEnd+12,cy+half-4],[kapEnd-4,cy+half-4]]).concat([[kapEnd-6,cy+half+14]])}
   ];
   var det=[
-    {t:"poly",fill:"window",pts:[[kapEnd+4,cy-roofHalf-2],[roofStart-2,cy-roofHalf],[roofStart-2,cy+roofHalf],[kapEnd+4,cy+roofHalf+2]]},
-    {t:"poly",fill:"window",pts:[[roofEnd+2,cy-roofHalf],[bagStart+10,cy-roofHalf+4],[bagStart+10,cy+roofHalf-4],[roofEnd+2,cy+roofHalf]]},
+    {t:"poly",fill:"window",pts:curve([[kapEnd+4,cy-roofHalf-2],[roofStart-2,cy-roofHalf],[roofStart-2,cy+roofHalf],[kapEnd+4,cy+roofHalf+2]]).concat([[kapEnd+4,cy-roofHalf-2]])},
+    {t:"poly",fill:"window",pts:curve([[roofEnd+2,cy-roofHalf],[bagStart+10,cy-roofHalf+4],[bagStart+10,cy+roofHalf-4],[roofEnd+2,cy+roofHalf]]).concat([[roofEnd+2,cy-roofHalf]])},
     {t:"rect",x:P.wx1-24,y:cy-half-4,w:48,h:12,fill:"tire"},
     {t:"rect",x:P.wx1-24,y:cy+half-8,w:48,h:12,fill:"tire"},
     {t:"rect",x:P.wx2-24,y:cy-half-4,w:48,h:12,fill:"tire"},
     {t:"rect",x:P.wx2-24,y:cy+half-8,w:48,h:12,fill:"tire"}
   ];
   if(fam==="rush"&&gen>=1){
-    det.push({t:"line",pts:[[roofStart+8,cy-roofHalf+8],[roofEnd-8,cy-roofHalf+8]]});
-    det.push({t:"line",pts:[[roofStart+8,cy+roofHalf-8],[roofEnd-8,cy+roofHalf-8]]});
+    det.push({t:"line",pts:curve([[roofStart+8,cy-roofHalf+8],[roofEnd-8,cy-roofHalf+8]])});
+    det.push({t:"line",pts:curve([[roofStart+8,cy+roofHalf-8],[roofEnd-8,cy+roofHalf-8]])});
   }
-  return{w:400,h:200,panels:panels,details:det};
+  return{w:400,h:200,base:base,panels:panels,details:det};
 }
 function geomFor(view,fam,gen){
   if(view==="kiri"||view==="kanan")return sideGeom(fam,gen,view);
