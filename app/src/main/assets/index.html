@@ -1516,17 +1516,22 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
             bw=Math.min(640,Math.max.apply(null,xs)+4)-bx,
             bh=Math.min(300,Math.max.apply(null,ys)+4)-by;
         var pat=makePattern(types.indexOf("cat")>=0?"cat":"poles",true);
-        var hatch=document.createElement("canvas");hatch.width=640;hatch.height=300;
-        var hx=hatch.getContext("2d");
+        /* Offscreen hanya sebesar bounding box panel (jebakan
+           performa pipeline: jangan proses seluruh canvas). */
+        var hatch=document.createElement("canvas");
+        hatch.width=Math.ceil(bw);hatch.height=Math.ceil(bh);
+        var hx=hatch.getContext("2d");hx.translate(-bx,-by);
         hx.fillStyle=pat;hx.fillRect(bx,by,bw,bh);
         hx.strokeStyle=pat;hx.lineWidth=1.2;hx.lineJoin="round";hx.stroke(path);
-        var maskC=document.createElement("canvas");maskC.width=640;maskC.height=300;
-        var mx2=maskC.getContext("2d");
+        var maskC=document.createElement("canvas");
+        maskC.width=hatch.width;maskC.height=hatch.height;
+        var mx2=maskC.getContext("2d");mx2.translate(-bx,-by);
         mx2.fillStyle="#fff";mx2.fill(path,"evenodd");
         mx2.strokeStyle="#fff";mx2.lineWidth=3.6;mx2.lineJoin="round";mx2.stroke(path);
+        hx.setTransform(1,0,0,1,0,0);
         hx.globalCompositeOperation="destination-in";
         hx.drawImage(maskC,0,0);
-        ctx.drawImage(hatch,0,0);
+        ctx.drawImage(hatch,bx,by);
         return;
       }
       ctx.fillStyle=types.indexOf("cat")>=0?makePattern("cat",g.svgLine):(types.indexOf("poles")>=0?makePattern("poles",g.svgLine):(g.img?"rgba(0,0,0,0)":"#fff"));
