@@ -1143,21 +1143,15 @@ function svgDiagram(car,view,interactive){
   var det=detectModel(car.mobil),g=geomFor(view,det.template,det.family,det.imgId);
   var panelType={};(car.panelJobs||[]).forEach(function(j){(panelType[j.panel]=panelType[j.panel]||[]).push(j.type);});
   var s='<svg viewBox="0 0 640 300" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">';
-  /* Arsiran TIDAK ikut di-trace: yang di-trace hanya garis mobil kosong
-     dan batas panel. Arsiran pola diagonal lurus jarak rata (cat) /
-     titik grid rata (poles) ditambah aplikasi saat panel dipilih,
-     di-clip batas panel. */
-  if(g.svgLine)s+='<defs>'+
-    '<pattern id="hatchCat" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'+
-    '<rect width="18" height="18" fill="#fff7ed"/><rect width="5" height="18" fill="#f97316"/></pattern>'+
-    '<pattern id="hatchPoles" width="16" height="16" patternUnits="userSpaceOnUse">'+
-    '<rect width="16" height="16" fill="#f0f9ff"/><circle cx="4" cy="4" r="2.2" fill="#0284c7"/>'+
-    '<circle cx="12" cy="12" r="2.2" fill="#0284c7"/></pattern></defs>';
+  /* Sistem arsiran persis prototipe awal (CarDiagram.tsx): di layar
+     panel cat full di-fill solid #f97316, poles #38bdf8, fill-opacity
+     0.88; panel digambar dulu, garis/dekor mobil di atasnya. Arsiran
+     diagonal/titik prototipe hanya untuk label mono (makePattern).
+     Yang di-trace hanya garis mobil kosong dan batas panel. */
   var body="",panelsBody="",detailsBody="";
   g.panels.forEach(function(p){
     var types=panelType[p.id]||[];
-    var fill=g.svgLine?(types.indexOf("cat")>=0?"url(#hatchCat)":(types.indexOf("poles")>=0?"url(#hatchPoles)":"transparent"))
-      :(types.indexOf("cat")>=0?"#f97316":(types.indexOf("poles")>=0?"#38bdf8":(g.img?"transparent":"#ffffff")));
+    var fill=types.indexOf("cat")>=0?"#f97316":(types.indexOf("poles")>=0?"#38bdf8":(g.img?"transparent":"#ffffff"));
     if(p.mask){
       if(types.length){
         var mid="pm"+(++MASK_SEQ);
@@ -1167,15 +1161,16 @@ function svgDiagram(car,view,interactive){
       }
       return;
     }
-    panelsBody+='<path fill-rule="evenodd" d="'+p.d+'" fill="'+fill+'" fill-opacity="'+(g.svgLine?1:(types.length?(g.img?0.72:0.88):1))+'" stroke="#17202a" stroke-opacity="'+(g.svgLine?0:g.img?0.4:1)+'" stroke-width="'+(g.img?1.4:2.5)+'" stroke-linejoin="round"/>';
+    panelsBody+='<path fill-rule="evenodd" d="'+p.d+'" fill="'+fill+'" fill-opacity="'+(types.length?(g.svgLine?0.88:(g.img?0.72:0.88)):1)+'" stroke="#17202a" stroke-opacity="'+(g.svgLine?0:g.img?0.4:1)+'" stroke-width="'+(g.img?1.4:2.5)+'" stroke-linejoin="round"/>';
   });
   if(g.img)panelsBody+='<image href="'+g.img+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
   g.details.forEach(function(d){
-    if(d.kind==="svgline"){body+='<path fill-rule="evenodd" d="'+d.d+'" fill="#17202a" pointer-events="none"/>';return;}
+    if(d.kind==="svgline"){detailsBody+='<path fill-rule="evenodd" d="'+d.d+'" fill="#17202a" pointer-events="none"/>';return;}
     detailsBody+='<path d="'+d.d+'" fill="'+(FILL_UI[d.kind]||"transparent")+'" stroke="#17202a" stroke-width="'+(d.kind==="line"?(d.width||2):2)+'" stroke-linecap="round"'+(d.dash?' stroke-dasharray="7 7"':'')+' pointer-events="none"/>';
   });
-  /* svgLine: garis mobil kosong dulu, pola arsiran lurus opaque di atasnya menutup grid grille di panel terpilih; panel kosong transparan jadi garis tetap utuh */
-  body=g.svgLine?detailsBody+panelsBody:panelsBody+detailsBody;
+  /* Urutan prototipe awal: panel (fill) dulu, lalu dekor/garis mobil
+     di atasnya, jadi garis panel dan grille tetap terlihat bersih. */
+  body=panelsBody+detailsBody;
   s+=g.mirror?'<g transform="translate(640 0) scale(-1 1)">'+body+'</g>':body;
   /* angka panel di diagram dihilangkan (user 2026-12-20); nomor tetap di daftar CAT/BODY */
   /* huruf titik persis di titik tap */
@@ -1421,7 +1416,27 @@ function renderDetail(){
 }
 
 /* ===== Label canvas (hitam-putih, 576px=80mm / 384px=58mm) ===== */
-function makePattern(kind){
+function makePattern(kind,proto){
+  /* proto = pola mono persis prototipe awal (CarDiagram.tsx):
+     hatch 9x9 patternTransform rotate(45), latar putih, pita hitam
+     lebar 4 (celah 5); dots 10x10, lingkaran r1.8 di (3,3) dan (8,8).
+     Dipakai template svgLine (Agya); mobil lain pola lama. */
+  if(proto){
+    var pp=document.createElement("canvas");var px=pp.getContext("2d");
+    if(kind==="cat"){
+      pp.width=pp.height=9;px.fillStyle="#fff";px.fillRect(0,0,9,9);
+      px.fillStyle="#111";px.fillRect(0,0,4,9);
+      var pat=px.createPattern(pp,"repeat");
+      if(pat.setTransform&&typeof DOMMatrix!=="undefined")
+        pat.setTransform(new DOMMatrix().rotate(45));
+      return pat;
+    }
+    pp.width=pp.height=10;px.fillStyle="#fff";px.fillRect(0,0,10,10);
+    px.fillStyle="#111";
+    px.beginPath();px.arc(3,3,1.8,0,7);px.fill();
+    px.beginPath();px.arc(8,8,1.8,0,7);px.fill();
+    return px.createPattern(pp,"repeat");
+  }
   /* cat full = arsir garis miring rapat (terbaca sebagai arsiran
      di cetakan thermal), poles = titik-titik jarang */
   var pc=document.createElement("canvas");
@@ -1465,7 +1480,7 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
         }
       }
       var path=new Path2D(p.d);
-      ctx.fillStyle=types.indexOf("cat")>=0?makePattern("cat"):(types.indexOf("poles")>=0?makePattern("poles"):(g.img?"rgba(0,0,0,0)":"#fff"));
+      ctx.fillStyle=types.indexOf("cat")>=0?makePattern("cat",g.svgLine):(types.indexOf("poles")>=0?makePattern("poles",g.svgLine):(g.img?"rgba(0,0,0,0)":"#fff"));
       ctx.fill(path,"evenodd");
       ctx.strokeStyle=g.svgLine?"rgba(0,0,0,0)":g.img?"rgba(17,17,17,0.45)":"#111";ctx.lineWidth=g.img?1.4:2.5;ctx.stroke(path);
     });
@@ -1480,8 +1495,9 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
     });
   }
   function body(){
-    /* svgLine: garis kosong dulu, arsiran pola lurus opaque di atasnya */
-    if(g.svgLine){drawDetails();drawPanels();}else{drawPanels();drawDetails();}
+    /* Urutan prototipe awal: panel di-fill pola arsiran dulu, lalu
+       dekor/garis mobil di atasnya (grille tetap terlihat). */
+    drawPanels();drawDetails();
   }
   if(g.mirror){ctx.save();ctx.translate(640,0);ctx.scale(-1,1);body();ctx.restore();}
   else body();
