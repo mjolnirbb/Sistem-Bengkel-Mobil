@@ -1164,19 +1164,7 @@ function svgDiagram(car,view,interactive){
     body+='<path d="'+d.d+'" fill="'+(FILL_UI[d.kind]||"transparent")+'" stroke="#17202a" stroke-width="'+(d.kind==="line"?(d.width||2):2)+'" stroke-linecap="round"'+(d.dash?' stroke-dasharray="7 7"':'')+' pointer-events="none"/>';
   });
   s+=g.mirror?'<g transform="translate(640 0) scale(-1 1)">'+body+'</g>':body;
-  /* nomor 1-17 lingkaran kecil di dalam panel seperti foto awal:
-     panel ada kerjaan = lingkaran hitam angka putih, kosong = angka abu */
-  g.panels.forEach(function(p){
-    var lx=g.mirror?640-p.lx:p.lx,ly=p.ly,worked=(panelType[p.id]||[]).length>0;
-    var thin=(p.id===11||p.id===14||p.id===15||p.id===16||p.id===17);
-    if(worked){
-      var r=thin?11:13.5;
-      s+='<circle cx="'+lx+'" cy="'+ly+'" r="'+r+'" fill="#17202a" stroke="#fff" stroke-width="2" pointer-events="none"/>'+
-         '<text x="'+lx+'" y="'+(ly+5)+'" text-anchor="middle" font-size="14" font-weight="800" font-family="ui-monospace,monospace" fill="#fff" pointer-events="none">'+p.id+'</text>';
-    }else{
-      s+='<text x="'+lx+'" y="'+(ly+5)+'" text-anchor="middle" font-size="14" font-weight="800" font-family="ui-monospace,monospace" fill="#64748b" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">'+p.id+'</text>';
-    }
-  });
+  /* angka panel di diagram dihilangkan (user 2026-12-20); nomor tetap di daftar CAT/BODY */
   /* huruf titik persis di titik tap */
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
@@ -1482,20 +1470,7 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
   if(_im&&_im.complete&&_im.naturalWidth)
     ctx.drawImage(_im,g.rect[0],g.rect[1],g.rect[2],g.rect[3]);
   ctx.textAlign="center";ctx.textBaseline="middle";
-  g.panels.forEach(function(p){
-    var lx=g.mirror?640-p.lx:p.lx,ly=p.ly,worked=(panelType[p.id]||[]).length>0;
-    var thin=(p.id===11||p.id===14||p.id===15||p.id===16||p.id===17);
-    if(worked){
-      ctx.beginPath();ctx.arc(lx,ly,thin?11:13.5,0,7);
-      ctx.fillStyle="#111";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke();
-      ctx.fillStyle="#fff";ctx.font="800 14px ui-monospace,monospace";
-      ctx.fillText(String(p.id),lx,ly+1);
-    }else{
-      ctx.font="800 14px ui-monospace,monospace";
-      ctx.strokeStyle="#fff";ctx.lineWidth=3.5;ctx.strokeText(String(p.id),lx,ly);
-      ctx.fillStyle="#555";ctx.fillText(String(p.id),lx,ly);
-    }
-  });
+  /* angka panel di diagram label dihilangkan (user 2026-12-20) */
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
     var mx=Math.max(16,Math.min(624,it.point.x)),my=Math.max(16,Math.min(284,it.point.y));
