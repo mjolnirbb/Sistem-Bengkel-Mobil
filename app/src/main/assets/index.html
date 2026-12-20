@@ -1209,6 +1209,21 @@ function idmapHatchURI(g,panelId,type){
   IDMAP_HATCH[key]=cv.toDataURL("image/png");
   return IDMAP_HATCH[key];
 }
+function workedPanelMarkers(car,g,view){
+  /* Nomor HANYA untuk panel yang sudah ditap/dipilih (penomoran tap),
+     bukan nomor otomatis semua panel di diagram. */
+  var out="",seen={};
+  (car.panelJobs||[]).forEach(function(j){
+    if(seen[j.panel])return;seen[j.panel]=1;
+    var p=null;g.panels.forEach(function(q){if(q.id===j.panel)p=q;});
+    if(!p)return;
+    var mx=g.mirror?640-p.lx:p.lx,my=p.ly+((j.panel===11&&(view==="kiri"||view==="kanan"))?10:0);
+    mx=Math.max(16,Math.min(624,mx));my=Math.max(16,Math.min(284,my));
+    out+='<circle cx="'+mx+'" cy="'+my+'" r="14" fill="#111" stroke="#fff" stroke-width="2.5" pointer-events="none"/>'+
+      '<text x="'+mx+'" y="'+(my+5)+'" text-anchor="middle" font-size="'+(j.panel>9?12:15)+'" font-weight="800" font-family="ui-monospace,monospace" fill="#fff" pointer-events="none">'+j.panel+'</text>';
+  });
+  return out;
+}
 function svgDiagram(car,view,interactive){
   var det=detectModel(car.mobil),g=geomFor(view,det.template,det.family,det.imgId);
   var panelType={};(car.panelJobs||[]).forEach(function(j){(panelType[j.panel]=panelType[j.panel]||[]).push(j.type);});
@@ -1232,6 +1247,7 @@ function svgDiagram(car,view,interactive){
     detailsBody='<image href="'+g.idmap.line+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
     body=panelsBody+detailsBody;
     s+=body;
+    s+=workedPanelMarkers(car,g,view);
     sortedWork(car).forEach(function(it){
       if(it.kind!=="point"||it.point.view!==view)return;
       var mx=Math.max(16,Math.min(624,it.point.x)),my=Math.max(16,Math.min(284,it.point.y));
@@ -1281,7 +1297,9 @@ function svgDiagram(car,view,interactive){
      di atasnya, jadi garis panel dan grille tetap terlihat bersih. */
   body=panelsBody+detailsBody;
   s+=g.mirror?'<g transform="translate(640 0) scale(-1 1)">'+body+'</g>':body;
-  /* angka panel di diagram dihilangkan (user 2026-12-20); nomor tetap di daftar CAT/BODY */
+  /* angka otomatis semua panel di diagram dihilangkan; nomor panel
+     yang sudah ditap tetap muncul, nomor juga tetap di daftar. */
+  s+=workedPanelMarkers(car,g,view);
   /* huruf titik persis di titik tap */
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
@@ -1703,7 +1721,19 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
   if(_im&&_im.complete&&_im.naturalWidth)
     ctx.drawImage(_im,g.rect[0],g.rect[1],g.rect[2],g.rect[3]);
   ctx.textAlign="center";ctx.textBaseline="middle";
-  /* angka panel di diagram label dihilangkan (user 2026-12-20) */
+  /* angka otomatis semua panel di label dihilangkan; nomor panel
+     yang sudah ditap tetap muncul di panelnya. */
+  (function(){var seen={};(car.panelJobs||[]).forEach(function(j){
+    if(seen[j.panel])return;seen[j.panel]=1;
+    var p=null;g.panels.forEach(function(q){if(q.id===j.panel)p=q;});
+    if(!p)return;
+    var mx=Math.max(16,Math.min(624,g.mirror?640-p.lx:p.lx)),
+        my=Math.max(16,Math.min(284,p.ly+((j.panel===11&&(view==="kiri"||view==="kanan"))?10:0)));
+    ctx.beginPath();ctx.arc(mx,my,14,0,7);
+    ctx.fillStyle="#111";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2.5;ctx.stroke();
+    ctx.fillStyle="#fff";ctx.font="800 "+(j.panel>9?12:15)+"px ui-monospace,monospace";
+    ctx.fillText(String(j.panel),mx,my+1);
+  });})();
   sortedWork(car).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
     var mx=Math.max(16,Math.min(624,it.point.x)),my=Math.max(16,Math.min(284,it.point.y));
