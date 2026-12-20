@@ -1153,7 +1153,7 @@ function svgDiagram(car,view,interactive){
     '<pattern id="hatchPoles" width="16" height="16" patternUnits="userSpaceOnUse">'+
     '<rect width="16" height="16" fill="#f0f9ff"/><circle cx="4" cy="4" r="2.2" fill="#0284c7"/>'+
     '<circle cx="12" cy="12" r="2.2" fill="#0284c7"/></pattern></defs>';
-  var body="";
+  var body="",panelsBody="",detailsBody="";
   g.panels.forEach(function(p){
     var types=panelType[p.id]||[];
     var fill=g.svgLine?(types.indexOf("cat")>=0?"url(#hatchCat)":(types.indexOf("poles")>=0?"url(#hatchPoles)":"transparent"))
@@ -1161,19 +1161,21 @@ function svgDiagram(car,view,interactive){
     if(p.mask){
       if(types.length){
         var mid="pm"+(++MASK_SEQ);
-        body+='<defs><mask id="'+mid+'" maskUnits="userSpaceOnUse" x="'+p.mask.x+'" y="'+p.mask.y+'" width="'+p.mask.w+'" height="'+p.mask.h+'">'+
+        panelsBody+='<defs><mask id="'+mid+'" maskUnits="userSpaceOnUse" x="'+p.mask.x+'" y="'+p.mask.y+'" width="'+p.mask.w+'" height="'+p.mask.h+'">'+
           '<image href="'+p.mask.src+'" x="'+p.mask.x+'" y="'+p.mask.y+'" width="'+p.mask.w+'" height="'+p.mask.h+'" preserveAspectRatio="none"/></mask></defs>'+
           '<rect x="'+p.mask.x+'" y="'+p.mask.y+'" width="'+p.mask.w+'" height="'+p.mask.h+'" fill="'+fill+'" fill-opacity="0.72" mask="url(#'+mid+')"/>';
       }
       return;
     }
-    body+='<path fill-rule="evenodd" d="'+p.d+'" fill="'+fill+'" fill-opacity="'+(types.length?(g.img?0.72:0.88):1)+'" stroke="#17202a" stroke-opacity="'+(g.svgLine?0:g.img?0.4:1)+'" stroke-width="'+(g.img?1.4:2.5)+'" stroke-linejoin="round"/>';
+    panelsBody+='<path fill-rule="evenodd" d="'+p.d+'" fill="'+fill+'" fill-opacity="'+(g.svgLine?1:(types.length?(g.img?0.72:0.88):1))+'" stroke="#17202a" stroke-opacity="'+(g.svgLine?0:g.img?0.4:1)+'" stroke-width="'+(g.img?1.4:2.5)+'" stroke-linejoin="round"/>';
   });
-  if(g.img)body+='<image href="'+g.img+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
+  if(g.img)panelsBody+='<image href="'+g.img+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
   g.details.forEach(function(d){
     if(d.kind==="svgline"){body+='<path fill-rule="evenodd" d="'+d.d+'" fill="#17202a" pointer-events="none"/>';return;}
-    body+='<path d="'+d.d+'" fill="'+(FILL_UI[d.kind]||"transparent")+'" stroke="#17202a" stroke-width="'+(d.kind==="line"?(d.width||2):2)+'" stroke-linecap="round"'+(d.dash?' stroke-dasharray="7 7"':'')+' pointer-events="none"/>';
+    detailsBody+='<path d="'+d.d+'" fill="'+(FILL_UI[d.kind]||"transparent")+'" stroke="#17202a" stroke-width="'+(d.kind==="line"?(d.width||2):2)+'" stroke-linecap="round"'+(d.dash?' stroke-dasharray="7 7"':'')+' pointer-events="none"/>';
   });
+  /* svgLine: garis mobil kosong dulu, pola arsiran lurus opaque di atasnya menutup grid grille di panel terpilih; panel kosong transparan jadi garis tetap utuh */
+  body=g.svgLine?detailsBody+panelsBody:panelsBody+detailsBody;
   s+=g.mirror?'<g transform="translate(640 0) scale(-1 1)">'+body+'</g>':body;
   /* angka panel di diagram dihilangkan (user 2026-12-20); nomor tetap di daftar CAT/BODY */
   /* huruf titik persis di titik tap */
@@ -1425,7 +1427,7 @@ function makePattern(kind){
   var pc=document.createElement("canvas");
   var x=pc.getContext("2d");x.fillStyle="#fff";x.fillStyle="#000";
   if(kind==="cat"){
-    pc.width=pc.height=18;x.fillStyle="#fff";x.fillRect(0,0,14,14);
+    pc.width=pc.height=18;x.fillStyle="#fff";x.fillRect(0,0,18,18);
     x.strokeStyle="#000";x.lineWidth=2.4;x.lineCap="square";
     x.beginPath();
     x.moveTo(-4.5,4.5);x.lineTo(4.5,-4.5);
@@ -1433,7 +1435,7 @@ function makePattern(kind){
     x.moveTo(13.5,22.5);x.lineTo(22.5,13.5);
     x.stroke();
   }else{
-    pc.width=pc.height=16;x.fillStyle="#fff";x.fillRect(0,0,11,11);x.fillStyle="#000";
+    pc.width=pc.height=16;x.fillStyle="#fff";x.fillRect(0,0,16,16);x.fillStyle="#000";
     x.beginPath();x.arc(4,4,1.9,0,7);x.fill();
     x.beginPath();x.arc(12,12,1.9,0,7);x.fill();
   }
@@ -1445,7 +1447,7 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
   ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
   ctx.lineJoin="round";ctx.lineCap="round";
   var panelType={};(car.panelJobs||[]).forEach(function(j){(panelType[j.panel]=panelType[j.panel]||[]).push(j.type);});
-  function body(){
+  function drawPanels(){
     g.panels.forEach(function(p){
       var types=panelType[p.id]||[];
       if(p.mask){
@@ -1467,6 +1469,8 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
       ctx.fill(path,"evenodd");
       ctx.strokeStyle=g.svgLine?"rgba(0,0,0,0)":g.img?"rgba(17,17,17,0.45)":"#111";ctx.lineWidth=g.img?1.4:2.5;ctx.stroke(path);
     });
+  }
+  function drawDetails(){
     g.details.forEach(function(d){
       var path=new Path2D(d.d);
       if(d.kind==="svgline"){ctx.fillStyle="#111";ctx.fill(path,"evenodd");return;}
@@ -1474,6 +1478,10 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
       ctx.strokeStyle="#111";ctx.lineWidth=d.kind==="line"?(d.width||2):2;
       ctx.setLineDash(d.dash?[7,7]:[]);ctx.stroke(path);ctx.setLineDash([]);
     });
+  }
+  function body(){
+    /* svgLine: garis kosong dulu, arsiran pola lurus opaque di atasnya */
+    if(g.svgLine){drawDetails();drawPanels();}else{drawPanels();drawDetails();}
   }
   if(g.mirror){ctx.save();ctx.translate(640,0);ctx.scale(-1,1);body();ctx.restore();}
   else body();
