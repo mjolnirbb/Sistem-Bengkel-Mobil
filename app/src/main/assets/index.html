@@ -1045,7 +1045,7 @@ function imgGeom(tid,view){
     /* Pipeline v2 ID map+exclude: panel = warna unik di ID map, tap dari piksel
        ID map, arsiran di-clip mask warna itu (dilate 2px), lineart
        digambar paling atas. Tanpa path/polygon panel. */
-    return{w:640,h:300,mirror:false,rect:r,idmap:V.idmap,details:[],
+    return{w:640,h:300,mirror:false,rect:r,idmap:V.idmap,view:view,details:[],
       panels:Object.keys(V.idmap.panels).map(function(k){
         var c=V.idmap.panels[k].c;
         return{id:parseInt(k,10),panelId:tid+"-"+k,
@@ -1179,6 +1179,33 @@ function idmapMask(g,panelId){
       od.data[i]=od.data[i+1]=od.data[i+2]=255;od.data[i+3]=255;
     }
   }
+  /* Buang serpihan komponen kecil warna sama yang jauh dari panel
+     utama (serpihan C-pillar dll): simpan komponen >=2% komponen
+     terbesar saja. */
+  (function(){var W=cv.width,H=cv.height,seen=new Uint8Array(W*H),comps=[];
+    for(var start=0;start<W*H;start++){
+      if(seen[start]||od.data[start*4+3]===0)continue;
+      var stack=[start],pts=[];seen[start]=1;
+      while(stack.length){var q=stack.pop();pts.push(q);
+        var qx=q%W,qy=(q/W)|0;
+        [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+          var nx=qx+d[0],ny=qy+d[1];
+          if(nx<0||ny<0||nx>=W||ny>=H)return;
+          var n=ny*W+nx;
+          if(!seen[n]&&od.data[n*4+3]>0){seen[n]=1;stack.push(n);}
+        });}
+      comps.push(pts);
+    }
+    var biggest=0;comps.forEach(function(c){biggest=Math.max(biggest,c.length);});
+    comps.forEach(function(c){if(c.length<biggest*0.02)
+      c.forEach(function(q){od.data[q*4+3]=0;});});
+  })();
+  /* Fender tampak depan tidak boleh naik ke pilar A/kaca. */
+  if(g.view==="depan"&&(panelId===3||panelId===4)){
+    var cutY=Math.floor(cv.height*0.38);
+    for(var yy=0;yy<cutY;yy++)for(var xx=0;xx<cv.width;xx++)
+      od.data[(yy*cv.width+xx)*4+3]=0;
+  }
   ox.putImageData(od,0,0);
   var dil=document.createElement("canvas");dil.width=cv.width;dil.height=cv.height;
   var dx=dil.getContext("2d");
@@ -1189,6 +1216,12 @@ function idmapMask(g,panelId){
   var ex=g.idmap.exclude?idmapImg(g.idmap.exclude):null,
       ln=idmapImg(g.idmap.line);
   if((ex&&(!ex.complete||!ex.naturalWidth))||!ln||!ln.complete||!ln.naturalWidth)return null;
+  /* Hard clip: dilate hanya boleh masuk tinta garis, tidak boleh
+     keluar siluet. Allowed = panel mentah + lineart; di luar itu
+     dihapus (destination-in), lalu exclude+lineart digerbang keluar. */
+  var allowed=document.createElement("canvas");allowed.width=cv.width;allowed.height=cv.height;
+  var ax=allowed.getContext("2d");ax.drawImage(out,0,0);ax.drawImage(ln,0,0);
+  dx.globalCompositeOperation="destination-in";dx.drawImage(allowed,0,0);
   dx.globalCompositeOperation="destination-out";
   if(ex)dx.drawImage(ex,0,0);
   dx.drawImage(ln,0,0);
@@ -1209,6 +1242,10 @@ function idmapHatchURI(g,panelId,type){
   IDMAP_HATCH[key]=cv.toDataURL("image/png");
   return IDMAP_HATCH[key];
 }
+function panelState(car){ /* satu sumber kebenaran state panel murni:
+     preview layar dan export cetak membaca ini, dihitung ulang tiap
+     render dari data mobil aktif, tidak ada sisa sisi/mobil lain. */
+  var m={};(car.panelJobs||[]).forEach(function(j){(m[j.panel]=m[j.panel]||[]).push(j.type);});return m;}
 function workedPanelMarkers(car,g,view){
   /* Nomor HANYA untuk panel yang sudah ditap/dipilih (penomoran tap),
      bukan nomor otomatis semua panel di diagram. */
@@ -1226,7 +1263,7 @@ function workedPanelMarkers(car,g,view){
 }
 function svgDiagram(car,view,interactive){
   var det=detectModel(car.mobil),g=geomFor(view,det.template,det.family,det.imgId);
-  var panelType={};(car.panelJobs||[]).forEach(function(j){(panelType[j.panel]=panelType[j.panel]||[]).push(j.type);});
+  var panelType=panelState(car);
   var s='<svg viewBox="0 0 640 300" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">';
   /* Sistem arsiran persis prototipe awal (CarDiagram.tsx): di layar
      panel cat full di-fill solid #f97316, poles #38bdf8, fill-opacity
@@ -1578,17 +1615,17 @@ function makePattern(kind,proto){
   if(proto){
     var pp=document.createElement("canvas");var px=pp.getContext("2d");
     if(kind==="cat"){
-      pp.width=pp.height=9;px.fillStyle="#fff";px.fillRect(0,0,9,9);
-      px.fillStyle="#111";px.fillRect(0,0,4,9);
+      pp.width=pp.height=12;px.fillStyle="#fff";px.fillRect(0,0,12,12);
+      px.fillStyle="#111";px.fillRect(0,0,3,12);
       var pat=px.createPattern(pp,"repeat");
       if(pat.setTransform&&typeof DOMMatrix!=="undefined")
         pat.setTransform(new DOMMatrix().rotate(45));
       return pat;
     }
-    pp.width=pp.height=10;px.fillStyle="#fff";px.fillRect(0,0,10,10);
+    pp.width=pp.height=14;px.fillStyle="#fff";px.fillRect(0,0,14,14);
     px.fillStyle="#111";
-    px.beginPath();px.arc(3,3,1.8,0,7);px.fill();
-    px.beginPath();px.arc(8,8,1.8,0,7);px.fill();
+    px.beginPath();px.arc(3.5,3.5,2,0,7);px.fill();
+    px.beginPath();px.arc(10.5,10.5,2,0,7);px.fill();
     return px.createPattern(pp,"repeat");
   }
   /* cat full = arsir garis miring rapat (terbaca sebagai arsiran
@@ -1615,7 +1652,7 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
   var scale=w/640,h=300*scale;
   ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
   ctx.lineJoin="round";ctx.lineCap="round";
-  var panelType={};(car.panelJobs||[]).forEach(function(j){(panelType[j.panel]=panelType[j.panel]||[]).push(j.type);});
+  var panelType=panelState(car);
   function drawPanels(){
     g.panels.forEach(function(p){
       var types=panelType[p.id]||[];
@@ -1687,28 +1724,37 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
   }
   function body(){
     if(g.idmap){
-      /* Label: pola arsiran prototipe di-clip mask ID map yang
-         di-dilate 2px (destination-in), lineart paling atas. */
-      g.panels.forEach(function(p){
+      /* Urutan tetap: putih -> hatch ter-clip mask (destination-in)
+         -> erase luar siluet/exclude -> lineart atas -> pin.
+         Render resolusi tetap 1280x600, downsample sekali ke label.
+         Selections kosong: lineart bersih saja, loop arsiran dilewati. */
+      var off=document.createElement("canvas");off.width=1280;off.height=600;
+      var ox=off.getContext("2d");ox.fillStyle="#fff";ox.fillRect(0,0,1280,600);
+      ox.imageSmoothingEnabled=false;
+      var anySel=g.panels.some(function(p){return (panelType[p.id]||[]).length;});
+      if(anySel)g.panels.forEach(function(p){
         var types=panelType[p.id]||[];
         if(!types.length)return;
         var mask=idmapMask(g,p.id);
         if(!mask)return;
-        var off=document.createElement("canvas");off.width=mask.width;off.height=mask.height;
-        var ox=off.getContext("2d");
+        var hc=document.createElement("canvas");hc.width=1280;hc.height=600;
+        var hx=hc.getContext("2d");
         var pat=makePattern(types.indexOf("cat")>=0?"cat":"poles",true);
         if(pat.setTransform&&typeof DOMMatrix!=="undefined")
-          pat.setTransform(new DOMMatrix().scale(mask.width/g.rect[2])
-            .rotate(types.indexOf("cat")>=0?45:0));
-        ox.fillStyle=pat;
-        ox.fillRect(0,0,off.width,off.height);
-        ox.globalCompositeOperation="destination-in";
-        ox.drawImage(mask,0,0);
-        ctx.drawImage(off,g.rect[0],g.rect[1],g.rect[2],g.rect[3]);
+          pat.setTransform(new DOMMatrix().scale(2).rotate(types.indexOf("cat")>=0?45:0));
+        hx.fillStyle=pat;hx.fillRect(0,0,1280,600);
+        hx.globalCompositeOperation="destination-in";
+        hx.imageSmoothingEnabled=false;
+        hx.drawImage(mask,g.rect[0]*2,g.rect[1]*2,g.rect[2]*2,g.rect[3]*2);
+        ox.drawImage(hc,0,0);
       });
       var lim=idmapImg(g.idmap.line);
-      if(lim&&lim.complete&&lim.naturalWidth)
-        ctx.drawImage(lim,g.rect[0],g.rect[1],g.rect[2],g.rect[3]);
+      if(lim&&lim.complete&&lim.naturalWidth){
+        ox.imageSmoothingEnabled=false;
+        ox.drawImage(lim,g.rect[0]*2,g.rect[1]*2,g.rect[2]*2,g.rect[3]*2);
+      }
+      ctx.imageSmoothingEnabled=true;
+      ctx.drawImage(off,0,0,640,300);
       return;
     }
     /* Urutan prototipe awal: panel di-fill pola arsiran dulu, lalu
