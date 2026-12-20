@@ -1161,6 +1161,23 @@ function svgDiagram(car,view,interactive){
       }
       return;
     }
+    if(g.svgLine&&types.length){
+      /* Pipeline arsiran (user 2026-12-20): Layer Mask Wilayah
+         diperlebar 1-2px (fill + stroke putih 3.6 di dalam <mask>,
+         ekspansi ~1.8px ke segala arah) supaya fill menyentuh penuh
+         sisi dalam garis tanpa celah putih anti-aliasing; layer
+         lineart opaque digambar paling atas (detailsBody) menutup
+         overlap di dalam garis, jadi tidak bleed ke panel tetangga. */
+      var nums=p.d.match(/-?\d*\.?\d+/g).map(Number),xs=[],ys=[];
+      nums.forEach(function(v,i){(i%2?ys:xs).push(v);});
+      var bx=Math.min.apply(null,xs)-4,by=Math.min.apply(null,ys)-4,
+          bw=Math.max.apply(null,xs)-bx+4,bh=Math.max.apply(null,ys)-by+4,
+          mid2="pm"+(++MASK_SEQ);
+      panelsBody+='<defs><mask id="'+mid2+'" maskUnits="userSpaceOnUse" x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'">'+
+        '<path fill-rule="evenodd" d="'+p.d+'" fill="#fff" stroke="#fff" stroke-width="3.6" stroke-linejoin="round"/></mask></defs>'+
+        '<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" fill="'+fill+'" fill-opacity="0.88" mask="url(#'+mid2+')"/>';
+      return;
+    }
     panelsBody+='<path fill-rule="evenodd" d="'+p.d+'" fill="'+fill+'" fill-opacity="'+(types.length?(g.svgLine?0.88:(g.img?0.72:0.88)):1)+'" stroke="#17202a" stroke-opacity="'+(g.svgLine?0:g.img?0.4:1)+'" stroke-width="'+(g.img?1.4:2.5)+'" stroke-linejoin="round"/>';
   });
   if(g.img)panelsBody+='<image href="'+g.img+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
@@ -1480,6 +1497,38 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
         }
       }
       var path=new Path2D(p.d);
+      if(g.svgLine){
+        if(!types.length)return;
+        /* Pipeline arsiran (user 2026-12-20), tiga layer terpisah:
+           1) Layer Arsiran: pola prototipe di-render melebihi
+              bounding box panel + inner stroke tipis pola yang sama
+              (contour catch sudut sempit).
+           2) Layer Mask Wilayah: path panel di-fill + di-stroke
+              putih 3.6px = mask diperlebar ~1.8px (dilate), arsiran
+              dipotong mask dengan destination-in, jadi menyentuh
+              penuh sisi dalam garis tanpa celah putih.
+           3) Layer Garis: lineart opaque digambar paling atas di
+              drawDetails(), menutup overlap di dalam garis sehingga
+              tidak bleed keluar ke panel tetangga. */
+        var nums=p.d.match(/-?\d*\.?\d+/g).map(Number),xs=[],ys=[];
+        nums.forEach(function(v,i){(i%2?ys:xs).push(v);});
+        var bx=Math.max(0,Math.min.apply(null,xs)-4),by=Math.max(0,Math.min.apply(null,ys)-4),
+            bw=Math.min(640,Math.max.apply(null,xs)+4)-bx,
+            bh=Math.min(300,Math.max.apply(null,ys)+4)-by;
+        var pat=makePattern(types.indexOf("cat")>=0?"cat":"poles",true);
+        var hatch=document.createElement("canvas");hatch.width=640;hatch.height=300;
+        var hx=hatch.getContext("2d");
+        hx.fillStyle=pat;hx.fillRect(bx,by,bw,bh);
+        hx.strokeStyle=pat;hx.lineWidth=1.2;hx.lineJoin="round";hx.stroke(path);
+        var maskC=document.createElement("canvas");maskC.width=640;maskC.height=300;
+        var mx2=maskC.getContext("2d");
+        mx2.fillStyle="#fff";mx2.fill(path,"evenodd");
+        mx2.strokeStyle="#fff";mx2.lineWidth=3.6;mx2.lineJoin="round";mx2.stroke(path);
+        hx.globalCompositeOperation="destination-in";
+        hx.drawImage(maskC,0,0);
+        ctx.drawImage(hatch,0,0);
+        return;
+      }
       ctx.fillStyle=types.indexOf("cat")>=0?makePattern("cat",g.svgLine):(types.indexOf("poles")>=0?makePattern("poles",g.svgLine):(g.img?"rgba(0,0,0,0)":"#fff"));
       ctx.fill(path,"evenodd");
       ctx.strokeStyle=g.svgLine?"rgba(0,0,0,0)":g.img?"rgba(17,17,17,0.45)":"#111";ctx.lineWidth=g.img?1.4:2.5;ctx.stroke(path);
