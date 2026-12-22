@@ -30,7 +30,7 @@ function legacyDetectModel(text){
   if(!fam)return{family:"generic",genIdx:1,genLabel:"Mobil umum",known:false,needYear:false,year:year,display:"Mobil umum",template:GENERIC_TEMPLATE};
   var gens={
     livina:[["Grand Livina lama (sebelum 2013)",2012],["Grand Livina facelift (2013-2018)",2018],["Livina All New (2019 ke atas)",9999]],
-    avanza:[["Avanza lama (2004-2011)",2011],["Avanza (2012-2014)",2014],["Grand Avanza (2015-2021)",2021],["Avanza baru (2022 ke atas)",9999]],
+    avanza:[["Avanza lama (2004-2011)",2011],["Avanza (2012-2014)",2014],["Grand Avanza (2015-2018)",2018],["Grand Avanza facelift (2019-2021)",2021],["Avanza baru (2022 ke atas)",9999]],
     rush:[["Rush lama, ban serep belakang (sebelum 2018)",2017],["Rush baru (2018 ke atas)",9999]],
     innova:[["Kijang Innova (sebelum 2016)",2015],["Innova Reborn (2016-2022)",2022],["Innova Zenix (2023 ke atas)",9999]]
   }[fam];
@@ -46,11 +46,11 @@ function legacyDetectModel(text){
   var protoText=String(text||"");
   if(fam==="innova"&&!/innova/i.test(protoText))protoText+=" innova";
   var IMGID={livina:["livina-grand-awal","livina-grand-facelift","livina-allnew"],
-    avanza:["avanza-awal","avanza-2012","avanza-2015","avanza-2022"],
+    avanza:["avanza-awal","avanza-2012","avanza-2015","avanza-2019","avanza-2022"],
     rush:["rush-awal","rush-2018"],
     innova:["innova-awal","innova-reborn","innova-zenix"]}[fam];
   return{family:fam,genIdx:genIdx,genLabel:label,known:true,needYear:needYear,year:year,
-    display:(aliasNote?aliasNote+" \u00B7 ":"")+label+" (gambar garis)",
+    display:(aliasNote?aliasNote+" \u00B7 ":"")+label+((fam==="avanza"&&genIdx===3)?"":" (gambar garis)"),
     template:detectCarTemplateProto(protoText).template,imgId:IMGID?IMGID[genIdx]:null};
 }
 
