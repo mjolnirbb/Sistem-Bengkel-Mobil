@@ -41,6 +41,7 @@ var MODEL_REGISTRY=[
   /* --- alias: harus di atas model induk --- */
   {alias:"xpander",match:["xpander"],family:"livina",gen:2,hint:"Xpander",note:"Xpander (bentuk Livina All New)"},
   {alias:"veloz",match:["veloz"],family:"avanza",hint:"Veloz",note:"Veloz (bentuk Avanza)"},
+  {alias:"xenia",match:["xenia"],family:"avanza",hint:"Xenia",note:"Xenia (bentuk Avanza)"},
   {alias:"terios",match:["terios"],family:"rush",hint:"Terios",note:"Terios (bentuk Rush)"},
 
   /* --- model bergenerasi --- */
@@ -61,14 +62,37 @@ var MODEL_REGISTRY=[
     gens:[
       {id:"rush-awal",label:"Rush lama, ban serep belakang (sebelum 2018)",until:2017},
       {id:"rush-2018",label:"Rush baru (2018 ke atas)",until:9999}]},
-  {family:"innova",match:["innova","kijang","zenix"],hint:"Innova",fallbackGen:1,protoKey:"innova",
+  {family:"innova",match:["innova","kijang","zenix","reborn"],hint:"Innova",fallbackGen:1,protoKey:"innova",
     pick:[{has:"zenix",gen:2},{has:"reborn",gen:1}],
     gens:[
       {id:"innova-awal",label:"Kijang Innova (sebelum 2016)",until:2015},
       {id:"innova-reborn",label:"Innova Reborn (2016-2022)",until:2022},
       {id:"innova-zenix",label:"Innova Zenix (2023 ke atas)",until:9999}]},
 
+  {family:"jazz",match:["jazz"],hint:"Jazz",fallbackGen:1,
+    gens:[
+      {id:"jazz-ge8",label:"Jazz GE8 (2008-2013)",until:2013},
+      {id:"jazz-gk5",label:"Jazz GK5 (2014-2021)",until:9999}]},
+  {family:"yaris",match:["yaris"],hint:"Yaris",fallbackGen:1,
+    gens:[
+      {id:"yaris-2014",label:"Yaris (2014-2020)",until:2020},
+      {id:"yaris-2021",label:"Yaris (2021 ke atas)",until:9999}]},
+
+  {family:"hrv",match:["hrv",["hr","v"]],hint:"HR-V",fallbackGen:1,
+    gens:[
+      {id:"hrv-2015",label:"HR-V (2015-2021)",until:2021},
+      {id:"hrv-2022",label:"HR-V baru (2022 ke atas)",until:9999}]},
+  {family:"brv",match:["brv",["br","v"]],hint:"BR-V",fallbackGen:0,
+    gens:[
+      {id:"brv-2022",label:"BR-V baru (2022 ke atas)",until:9999}]},
+
+  {family:"ertiga",match:["ertiga"],hint:"Ertiga",fallbackGen:1,
+    gens:[
+      {id:"ertiga-2012",label:"Ertiga (2012-2017)",until:2017},
+      {id:"ertiga-2018",label:"Ertiga baru (2018 ke atas)",until:9999}]},
+
   /* --- model tunggal --- */
+  {family:"mobilio",match:["mobilio"],hint:"Mobilio",single:{id:"mobilio",label:"Mobilio (2014-2021)"}},
   {family:"agya",match:["agya"],hint:"Agya",single:{id:"agya",label:"Agya 2023 ke atas"}},
   {alias:"ayla",match:["ayla"],family:"agya",hint:"Ayla",note:"Ayla (gambar Agya, bentuk sama)"},
   {family:"sigra",match:["sigra"],hint:"Sigra",single:{id:"sigra",label:"Sigra / Calya"}},

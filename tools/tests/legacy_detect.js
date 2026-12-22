@@ -11,22 +11,24 @@ function legacyDetectModel(text){
   var fam=null,forcedGen=null,aliasNote="";
   if(has("xpander")){fam="livina";forcedGen=2;aliasNote="Xpander (bentuk Livina All New)";}
   else if(has("veloz")){fam="avanza";aliasNote="Veloz (bentuk Avanza)";}
+  else if(has("xenia")){fam="avanza";aliasNote="Xenia (bentuk Avanza)";}
   else if(has("terios")){fam="rush";aliasNote="Terios (bentuk Rush)";}
   else if(has("livina"))fam="livina";
   else if(has("avanza"))fam="avanza";
   else if(has("rush"))fam="rush";
-  else if(has("innova")||has("kijang")||has("zenix"))fam="innova";
+  else if(has("innova")||has("kijang")||has("zenix")||has("reborn"))fam="innova";
   else if(has("agya"))fam="agya";
   else if(has("ayla")){fam="agya";aliasNote="Ayla (gambar Agya, bentuk sama)";}
   else if(has("sigra"))fam="sigra";
   else if(has("calya")){fam="sigra";aliasNote="Calya (gambar Sigra, bentuk sama)";}
+  else if(has("mobilio"))fam="mobilio";
   else if(has("brio"))fam="brio";
   else if(has("granmax")||has("gran")&&has("max"))fam="granmax";
   else if(has("carry"))fam="carry";
   var SIMPLE={agya:[null,"Agya 2023 ke atas"],sigra:["sigra","Sigra / Calya"],brio:["brio","Brio"],
-    granmax:["granmax-pickup","Gran Max Pickup"],carry:["carry-pickup","Carry Pickup"]};
+    granmax:["granmax-pickup","Gran Max Pickup"],carry:["carry-pickup","Carry Pickup"],mobilio:["mobilio","Mobilio (2014-2021)"]};
   if(SIMPLE[fam])return{family:fam,genIdx:0,genLabel:SIMPLE[fam][1],known:true,needYear:false,year:year,
-    display:(aliasNote?aliasNote+" \u00B7 ":"")+SIMPLE[fam][1]+(fam==="agya"?"":" (gambar garis)"),template:null,imgId:SIMPLE[fam][0]};
+    display:(aliasNote?aliasNote+" \u00B7 ":"")+SIMPLE[fam][1]+((fam==="agya"||fam==="sigra"||fam==="brio"||fam==="granmax"||fam==="carry"||fam==="mobilio")?"":" (gambar garis)"),template:null,imgId:SIMPLE[fam][0]};
   if(!fam)return{family:"generic",genIdx:1,genLabel:"Mobil umum",known:false,needYear:false,year:year,display:"Mobil umum",template:GENERIC_TEMPLATE};
   var gens={
     livina:[["Grand Livina lama (sebelum 2013)",2012],["Grand Livina facelift (2013-2018)",2018],["Livina All New (2019 ke atas)",9999]],
@@ -50,7 +52,7 @@ function legacyDetectModel(text){
     rush:["rush-awal","rush-2018"],
     innova:["innova-awal","innova-reborn","innova-zenix"]}[fam];
   return{family:fam,genIdx:genIdx,genLabel:label,known:true,needYear:needYear,year:year,
-    display:(aliasNote?aliasNote+" \u00B7 ":"")+label+((fam==="avanza"&&genIdx===3)?"":" (gambar garis)"),
+    display:(aliasNote?aliasNote+" \u00B7 ":"")+label+(((fam==="avanza"&&(genIdx===0||genIdx===1||genIdx===2||genIdx===3||genIdx===4))||(fam==="innova"&&(genIdx===0||genIdx===1||genIdx===2))||(fam==="rush"&&(genIdx===0||genIdx===1))||(fam==="livina"&&(genIdx===0||genIdx===1||genIdx===2)))?"":" (gambar garis)"),
     template:detectCarTemplateProto(protoText).template,imgId:IMGID?IMGID[genIdx]:null};
 }
 
