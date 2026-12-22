@@ -1,0 +1,23 @@
+name: Cek library model
+# Pagar pengaman untuk penambahan model: gagal bila registry, car-models/ dan pack.js tidak sinkron.
+on:
+  pull_request:
+    paths: [ 'car-models/**', 'app/src/main/assets/**', 'tools/**' ]
+  push:
+    branches: [ main ]
+    paths: [ 'car-models/**', 'app/src/main/assets/**', 'tools/**' ]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: pip install numpy scipy pillow
+      - run: python3 tools/build_models.py --check
+      - run: node tools/tests/test_runtime.js
+      - run: python3 tools/tests/test_build_models.py
