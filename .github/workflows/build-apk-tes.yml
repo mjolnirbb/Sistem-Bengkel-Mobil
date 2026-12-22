@@ -1,0 +1,40 @@
+name: Build APK Tes Library Model
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Decode keystore
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then echo "Secret SIGNING_KEY belum diisi"; exit 1; fi
+          printf '%s' "$SIGNING_KEY" | base64 -d > "$GITHUB_WORKSPACE/bengkel.keystore"
+      - name: Build signed APK tes
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/bengkel.keystore
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          VERSION_CODE: 45
+          VERSION_NAME: 1.0.45-tes-library
+        run: gradle assembleRelease
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk "Sistem-Bengkel-Mobil-v1.0.45-tes-library.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-tes-library-model
+          path: Sistem-Bengkel-Mobil-v1.0.45-tes-library.apk
