@@ -71,14 +71,39 @@ t('urutan panel termasuk 18-21 depan->belakang',order==='1,2,18,5,11,20,21',orde
   t('pick: snap 0 di garis -> 0 (tidak menebak)',P(19,5,0)===0);
 })();
 
-// 5. penanda: tidak saling menimpa, huruf tetap di titik tap
+// 5. penanda "line point": padat tapi tidak bertumpuk, titik tepat di tempatnya
+function layoutStats(L){
+  let minBadge=1e9,onDot=1e9,cross=0;
+  for(let i=0;i<L.length;i++){
+    for(let j=i+1;j<L.length;j++)minBadge=Math.min(minBadge,Math.hypot(L[i].x-L[j].x,L[i].y-L[j].y));
+    for(let j=0;j<L.length;j++)if(i!==j)onDot=Math.min(onDot,Math.hypot(L[i].x-L[j].ax,L[i].y-L[j].ay));
+    for(let j=i+1;j<L.length;j++){
+      const o=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+      const a={x:L[i].ax,y:L[i].ay},b={x:L[i].x,y:L[i].y},c={x:L[j].ax,y:L[j].ay},d={x:L[j].x,y:L[j].y};
+      if(o(c,d,a)*o(c,d,b)<0&&o(a,b,c)*o(a,b,d)<0)cross++;
+    }
+  }
+  return {minBadge,onDot,cross};
+}
 (function(){
-  const g={idmap:{},mirror:false,panels:[{id:3,lx:100,ly:100},{id:5,lx:104,ly:102},{id:6,lx:300,ly:100}]};
-  const c={mobil:'x',panelJobs:[{panel:3,type:'cat'},{panel:5,type:'cat'},{panel:6,type:'cat'}],points:[{panel:3,type:'las',view:'kiri',x:300,y:100}]};
+  const V=ctx.MODEL_PACK.agya.kiri,R=V.rect;
+  const panels=Object.keys(V.idmap.panels).map(k=>({id:+k,lx:R[0]+V.idmap.panels[k].c[0]/100*R[2],ly:R[1]+V.idmap.panels[k].c[1]/100*R[3]}));
+  const g={idmap:V.idmap,mirror:false,panels};
+  const c={mobil:'Agya 2023',panelJobs:panels.map(p=>({panel:p.id,type:'cat'})),
+    points:[{panel:5,type:'ngesol',view:'kiri',x:330,y:150},{panel:5,type:'las',view:'kiri',x:345,y:160},{panel:1,type:'ketok',view:'kiri',x:60,y:190},{panel:9,type:'las',view:'kiri',x:560,y:140}]};
   const L=M.markerLayout(c,g,'kiri');
-  let minD=1e9;for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)minD=Math.min(minD,Math.hypot(L[i].x-L[j].x,L[i].y-L[j].y));
-  t('penanda: jarak antar penanda >= 28',minD>=28,'minD='+minD);
-  const pt=L.find(m=>m.kind==='point');t('penanda: huruf persis di titik tap',pt.x===300&&pt.y===100);
+  const st=layoutStats(L);
+  t('penanda padat: '+L.length+' penanda, jarak antar badge >= 26',st.minBadge>=26,'min='+st.minBadge.toFixed(1));
+  t('penanda padat: badge tidak menutup titik lain',st.onDot>=17,'min='+st.onDot.toFixed(1));
+  t('penanda padat: garis tidak saling silang',st.cross===0,'silang='+st.cross);
+  t('penanda: semua di dalam kanvas',L.every(m=>m.x>=13&&m.x<=627&&m.y>=13&&m.y<=287));
+  const pt=L.filter(m=>m.kind==='point');
+  t('titik tap: titik penanda persis di lokasi tap',pt.some(m=>m.ax===330&&m.ay===150)&&pt.some(m=>m.ax===60&&m.ay===190));
+  t('panel: titik penanda = titik label panel',L.filter(m=>m.kind==='panel').every(m=>{const p=panels.find(q=>q.id===m.id);return m.ax===p.lx&&m.ay===p.ly;}));
+  t('badge menjauh dari titiknya (ada garis)',L.every(m=>Math.hypot(m.x-m.ax,m.y-m.ay)>=21));
+  const L2=M.markerLayout(c,g,'kiri');
+  t('tata letak deterministik',JSON.stringify(L)===JSON.stringify(L2));
+  const svg=M.markerLayout?true:false;
 })();
 
 console.log(`${ok} lulus, ${fail} gagal`);

@@ -131,6 +131,9 @@ Tiga bentuk entri (contoh lengkap dan penjelasan ada di file itu):
 
 ## 6. Aturan penomoran di aplikasi
 
+- **Gaya penanda "line point":** tiap angka/huruf punya titik kecil tepat di tempatnya (titik label
+  panel, atau titik yang ditap), garis tipis, lalu badge bernomor di area kosong terdekat. Badge tidak
+  menutupi tempat yang ditandai dan tidak saling bertumpuk (layar dan cetak label sama persis).
 - **Angka** = nomor panel (tabel di atas), selalu sama; muncul di panel yang dicat/dipoles.
 - **Huruf A, B, C...** = titik ngesol/las/ketok, **urut sesuai tap**. Titik pertama selalu A,
   tidak berganti walau ditambah titik lain. Setelah satu titik dihapus huruf dirapatkan lagi.
@@ -146,3 +149,13 @@ Model lama (Livina, Avanza, Rush, Innova, Sigra, Brio, Gran Max, Carry) masih me
 poligon lama dan tetap jalan. Untuk menaikkannya ke format baru: ambil gambar garisnya,
 buat `car-models/<id>/` dengan id yang **sama** dengan yang dipakai `registry.js`, bangun, lalu hapus
 entri id itu dari `legacy.js` (kunci di `LEGACY_MODELS`).
+
+## 8. Arsiran: dirapikan otomatis saat build
+
+`build_models.py` merapikan ID map terhadap gambar garisnya: warna yang berada di luar siluet mobil dibuang
+(arsiran tidak lagi keluar garis) dan celah tak berwarna di dalam area bertepi garis diisi (arsiran penuh
+sampai garis). Pembagian antarpanel tanpa garis (hasil coretan manual) dipertahankan. Bila memang ingin
+memakai ID map apa adanya, tambahkan `"raw_idmap": true` di `model.json` model `prebuilt`.
+Pesan `PERINGATAN ... siluet tidak tertutup` berarti garis luar gambar masih putus: tutup celahnya di gambar.
+Area sempit yang tertutup garis tetapi tidak punya titik panel sama sekali (mis. bibir lengkung roda) memang
+tidak diarsir; beri titik panel padanya bila ingin ikut diarsir.

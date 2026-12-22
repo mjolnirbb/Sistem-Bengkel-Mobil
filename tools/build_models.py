@@ -291,6 +291,82 @@ def build_art_view(model_dir, mid, view, spec, notes):
     return entry, {"ink": ink, "lab": lab, "idimg": idimg, "ex": exmask, "meta": panels_meta, "w": w, "h": h}
 
 
+def normalize_idmap(idimg, ink, exmask, notes=None, what=""):
+    """Rapikan ID map supaya arsiran PERSIS mengikuti garis gambar:
+      1. warna panel di luar siluet mobil dibuang (dulu meluber keluar garis),
+      2. serpihan kecil (<2% bagian terbesar panel itu) dibuang,
+      3. celah tak berwarna di dalam sel garis diisi warna panel terdekat di sel yang sama
+         (dulu ada celah putih di sisi dalam garis -> arsiran tidak penuh).
+    Pembagian antarpanel yang tidak ada garisnya (hasil coretan manual) dipertahankan apa adanya."""
+    h, w = ink.shape
+    colors = {}
+    flat = idimg.reshape(-1, 3)
+    uniq = np.unique(flat, axis=0)
+    code = np.zeros((h, w), np.int32)
+    rgbs = [None]
+    for u in uniq:
+        if not u.any():
+            continue
+        rgbs.append(tuple(int(x) for x in u))
+        code[(idimg == u).all(axis=2)] = len(rgbs) - 1
+    total = int((code > 0).sum())
+    if total == 0:
+        return idimg
+    lab, bg = segment(ink, DEFAULT_GAP)
+    # Siluet = gambar garis dengan celah ditutup (closing). Warna di luar siluet = meluber keluar garis.
+    R = 8
+    closed = ndi.binary_dilation(ink, iterations=R)
+    cl, _n = ndi.label(~closed)
+    border = np.unique(np.concatenate([cl[0], cl[-1], cl[:, 0], cl[:, -1]]))
+    O = np.isin(cl, border[border > 0])
+    sil = ndi.binary_erosion(~O, iterations=R, border_value=1)
+    outside = ~sil
+    if int((outside & (code > 0)).sum()) > 0.25 * total:
+        outside = np.zeros((h, w), bool)
+        if notes is not None:
+            notes.append("PERINGATAN %s: siluet gambar garis tidak tertutup; pembuangan warna di luar siluet dilewati" % what)
+    # sel latar yang tidak bocor (tanpa warna panel berarti) ikut dianggap luar
+    for l in bg:
+        if int(((lab == l) & (code > 0)).sum()) <= 0.02 * total:
+            outside |= (lab == l)
+    spill = int(((code > 0) & outside).sum())
+    code[outside] = 0
+    # serpihan kecil per panel
+    for k in range(1, len(rgbs)):
+        m = code == k
+        cl, n = ndi.label(m)
+        if n > 1:
+            sizes = ndi.sum(m, cl, range(1, n + 1))
+            big = sizes.max()
+            for i, sz in enumerate(sizes, 1):
+                if sz < 0.02 * big:
+                    code[cl == i] = 0
+    # isi celah di dalam sel
+    filled = 0
+    cells = ndi.find_objects(lab)
+    for l, sl in enumerate(cells, 1):
+        if sl is None or l in bg:
+            continue
+        cell = lab[sl] == l
+        sub = code[sl]
+        have = cell & (sub > 0)
+        miss = cell & (sub == 0) & ~exmask[sl] & ~ink[sl] & ~outside[sl]
+        if not have.any() or not miss.any():
+            continue
+        if (cell & exmask[sl]).sum() > 0.5 * cell.sum():
+            continue          # sel kaca/lampu: jangan diperluas
+        dist, (iy, ix) = ndi.distance_transform_edt(~have, return_indices=True)
+        take = miss & (dist <= 12)
+        sub[take] = sub[iy[take], ix[take]]
+        filled += int(take.sum())
+    out = np.zeros((h, w, 3), np.uint8)
+    for k in range(1, len(rgbs)):
+        out[code == k] = rgbs[k]
+    if notes is not None and (spill or filled):
+        notes.append("INFO %s: ID map dirapikan (buang %d px di luar siluet, isi %d px celah)" % (what, spill, filled))
+    return out
+
+
 def build_prebuilt_view(model_dir, mid, view, spec, notes=None):
     what = "%s/%s" % (mid, view)
     f = spec.get("files") or {}
@@ -317,6 +393,11 @@ def build_prebuilt_view(model_dir, mid, view, spec, notes=None):
                 notes.append("INFO %s: titik nomor panel %s di luar panelnya, dipindah otomatis ke %s" % (what, n, m["c"]))
         panels[n] = m
     out["panels"] = panels
+    # rapikan ID map terhadap garisnya (arsiran tidak keluar garis dan penuh sampai garis)
+    inkarr = np.array(Image.open(os.path.join(model_dir, f["line"])).convert("RGBA"))[..., 3] >= 128
+    if inkarr.shape == idimg.shape[:2] and not spec.get("raw_idmap"):
+        fixed = normalize_idmap(idimg, inkarr, exa, notes, what)
+        out["id"] = data_uri(Image.fromarray(fixed, "RGB"), "RGB")
     if spec.get("trim"):
         out["trim"] = spec["trim"]
     return {"rect": spec["rect"], "idmap": out}

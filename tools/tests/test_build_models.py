@@ -82,6 +82,27 @@ with tempfile.TemporaryDirectory() as d:
     try: run(dict(base, panels={"99": [[25, 75]]}), d); check("nomor 99 harus error", False)
     except B.BuildError: check("nomor 99 ditolak", True)
 
+
+# ---- normalize_idmap: warna di luar siluet dibuang, celah di dalam sel diisi
+H, W = 160, 260
+ink = np.zeros((H, W), bool)
+ink[20:24, 20:240] = ink[136:140, 20:240] = True          # kotak siluet tebal 4px
+ink[20:140, 20:24] = ink[20:140, 236:240] = True
+ink[20:140, 128:132] = True                                # pembagi tengah
+idm = np.zeros((H, W, 3), np.uint8)
+A, Bc = (200, 10, 10), (10, 200, 10)
+idm[26:134, 26:120] = A            # panel kiri: ada celah 8px sebelum garis pembagi (tidak penuh)
+idm[26:134, 136:232] = Bc          # panel kanan: penuh
+idm[10:20, 30:100] = A             # meluber KELUAR siluet (di atas garis atas)
+idm[142:150, 150:220] = Bc         # meluber keluar di bawah
+ex = np.zeros((H, W), bool)
+out = B.normalize_idmap(idm, ink, ex)
+colA = (out == np.array(A)).all(axis=2); colB = (out == np.array(Bc)).all(axis=2)
+check("normalize: warna di luar siluet dibuang", not (colA[:20].any() or colB[140:].any()))
+check("normalize: celah menuju garis pembagi terisi", colA[30:130, 120:128].all())
+check("normalize: panel tidak melewati garis", not colA[:, 128:132].any())
+check("normalize: bagian dalam tetap", colA[40:120, 40:100].all() and colB[40:120, 140:220].all())
+
 # ---- dividers: dua panel tanpa garis pemisah di art bisa dipisah lewat model.json
 with tempfile.TemporaryDirectory() as d:
     toy_art(os.path.join(d, "c.png"), no_divider=True)   # pemisah di x=37.5% hilang
