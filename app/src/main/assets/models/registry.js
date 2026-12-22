@@ -54,7 +54,8 @@ var MODEL_REGISTRY=[
     gens:[
       {id:"avanza-awal",label:"Avanza lama (2004-2011)",until:2011},
       {id:"avanza-2012",label:"Avanza (2012-2014)",until:2014},
-      {id:"avanza-2015",label:"Grand Avanza (2015-2021)",until:2021},
+      {id:"avanza-2015",label:"Grand Avanza (2015-2018)",until:2018},
+      {id:"avanza-2019",label:"Grand Avanza facelift (2019-2021)",until:2021},
       {id:"avanza-2022",label:"Avanza baru (2022 ke atas)",until:9999}]},
   {family:"rush",match:["rush"],hint:"Rush",fallbackGen:1,
     gens:[
