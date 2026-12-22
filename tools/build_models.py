@@ -1,0 +1,576 @@
+#!/usr/bin/env python3
+"""Bangun library model mobil 2D.
+
+Membaca  car-models/<id>/model.json  (+ gambar garis) dan menulis
+         app/src/main/assets/models/pack.js
+
+Pemakaian (dari root repo):
+  python3 tools/build_models.py                 bangun semua model + cek registry
+  python3 tools/build_models.py --check         cek saja, tidak menulis pack.js
+  python3 tools/build_models.py --suggest avanza-2015 kiri
+                                                gambar peta wilayah bernomor + daftar titik,
+                                                untuk membantu menulis "panels" di model.json
+  python3 tools/build_models.py --only avanza-2015
+                                                bangun semua, preview hanya model itu
+
+Butuh: pip install numpy scipy pillow
+Panduan lengkap: docs/TAMBAH-MODEL.md
+"""
+import argparse, base64, io, json, os, re, shutil, subprocess, sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage as ndi
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+MODELS_DIR = os.path.join(ROOT, "car-models")
+ASSETS = os.path.join(ROOT, "app", "src", "main", "assets")
+PACK = os.path.join(ASSETS, "models", "pack.js")
+REGISTRY = os.path.join(ASSETS, "models", "registry.js")
+LEGACY = os.path.join(ASSETS, "models", "legacy.js")
+
+VIEWS = ["kiri", "kanan", "depan", "belakang", "atas"]
+
+# Nomor panel (HARUS sama dengan PANELS di index.html)
+PANEL_NAMES = {1: "Bumper depan", 2: "Kap mesin", 3: "Fender depan kiri", 4: "Fender depan kanan",
+               5: "Pintu depan kiri", 6: "Pintu depan kanan", 7: "Pintu belakang kiri",
+               8: "Pintu belakang kanan", 9: "Quarter belakang kiri", 10: "Quarter belakang kanan",
+               11: "Atap", 12: "Pintu bagasi", 13: "Bumper belakang", 14: "Spion kiri",
+               15: "Spion kanan", 16: "Listplang kiri", 17: "Listplang kanan",
+               18: "Tiang kaca kiri", 19: "Tiang kaca kanan", 20: "Pilar belakang kiri", 21: "Pilar belakang kanan"}
+# pasangan kiri <-> kanan (dipakai untuk cermin)
+PAIR = {3: 4, 4: 3, 5: 6, 6: 5, 7: 8, 8: 7, 9: 10, 10: 9, 14: 15, 15: 14, 16: 17, 17: 16, 18: 19, 19: 18, 20: 21, 21: 20}
+# panel yang lazim terlihat di tiap tampilan (hanya untuk peringatan, bukan error)
+TYPICAL = {"kiri": {1, 2, 3, 5, 7, 9, 11, 12, 13, 14, 16}, "kanan": {1, 2, 4, 6, 8, 10, 11, 12, 13, 15, 17},
+           "depan": {1, 2, 3, 4, 11, 14, 15}, "belakang": {9, 10, 11, 12, 13, 14, 15},
+           "atas": set(range(1, 16))}
+
+MAX_PX = 1000     # sisi terpanjang gambar ID map (dikecilkan bila lebih besar)
+DEFAULT_GAP = 2   # piksel celah pada garis yang masih dianggap tertutup
+
+
+class BuildError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- util gambar
+def data_uri(img, mode):
+    buf = io.BytesIO()
+    img.convert(mode).save(buf, format="WEBP", lossless=True, quality=100, method=6, exact=True)
+    return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def file_uri(path):
+    with open(path, "rb") as f:
+        return "data:image/webp;base64," + base64.b64encode(f.read()).decode("ascii")
+
+
+def panel_rgb(n):
+    """Warna unik & deterministik per nomor panel (hindari hitam murni)."""
+    return ((n * 67 + 31) % 251 + 4, (n * 131 + 17) % 251 + 4, (n * 193 + 59) % 251 + 4)
+
+
+def fit_rect(w, h):
+    s = min(640.0 / w, 300.0 / h)
+    rw, rh = int(round(w * s)), int(round(h * s))
+    return [int(round((640 - rw) / 2)), int(round((300 - rh) / 2)), rw, rh]
+
+
+def load_art(path, flip=False, ink_mode="auto"):
+    im = Image.open(path)
+    im.load()
+    if flip:
+        im = im.transpose(Image.FLIP_LEFT_RIGHT)
+    w, h = im.size
+    if max(w, h) > MAX_PX:
+        k = MAX_PX / float(max(w, h))
+        im = im.resize((max(1, int(round(w * k))), max(1, int(round(h * k)))), Image.LANCZOS)
+    rgba = im.convert("RGBA")
+    a = np.array(rgba)
+    has_alpha = a[..., 3].min() < 250
+    if ink_mode == "alpha" or (ink_mode == "auto" and has_alpha):
+        ink = a[..., 3] >= 128
+    else:  # garis gelap di latar terang
+        gray = np.array(rgba.convert("L"))
+        ink = (gray < 128) & (a[..., 3] >= 128)
+    return ink
+
+
+def draw_dividers(shape, dividers, width_default=2):
+    """Gambar garis pemisah (persen koordinat) ke mask bool. Return (mask, mask_terlihat)."""
+    h, w = shape
+    seg = Image.new("L", (w, h), 0)
+    vis = Image.new("L", (w, h), 0)
+    ds, dv = ImageDraw.Draw(seg), ImageDraw.Draw(vis)
+    for d in dividers or []:
+        pts_pct, visible, wd = (d, False, width_default) if isinstance(d, list) else (
+            d["pts"], bool(d.get("visible", False)), int(d.get("width", width_default)))
+        if len(pts_pct) < 2:
+            raise BuildError("pemisah harus punya minimal 2 titik: %s" % (d,))
+        pts = [(p[0] / 100.0 * w, p[1] / 100.0 * h) for p in pts_pct]
+        ds.line(pts, fill=255, width=max(1, wd), joint="curve")
+        if visible:
+            dv.line(pts, fill=255, width=max(1, wd), joint="curve")
+    return np.array(seg) > 0, np.array(vis) > 0
+
+
+# ---------------------------------------------------------------- inti: wilayah
+def segment(ink, gap):
+    """Bagi gambar jadi wilayah tertutup. Return (labels, bg_labels).
+    labels 0 = garis. Celah <= gap piksel pada garis dianggap tertutup."""
+    closed = ndi.binary_dilation(ink, iterations=gap) if gap > 0 else ink
+    lab, n = ndi.label(~closed)
+    border = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+    bg = set(int(b) for b in border if b != 0)
+    # isi pita tipis di sebelah garis (hasil dilasi) dengan label wilayah terdekat
+    if gap > 0:
+        unl = (lab == 0) & ~ink
+        if unl.any():
+            dist, (iy, ix) = ndi.distance_transform_edt(lab == 0, return_indices=True)
+            take = unl & (dist <= gap + 1.5)
+            lab = lab.copy()
+            lab[take] = lab[iy[take], ix[take]]
+    return lab, bg
+
+
+def pole(mask):
+    """Titik di dalam mask yang paling jauh dari tepi (pole of inaccessibility)."""
+    dt = ndi.distance_transform_edt(mask)
+    y, x = np.unravel_index(int(dt.argmax()), dt.shape)
+    return x, y, float(dt.max())
+
+
+def seed_label(lab, x_pct, y_pct, what):
+    h, w = lab.shape
+    x = min(w - 1, max(0, int(x_pct / 100.0 * w)))
+    y = min(h - 1, max(0, int(y_pct / 100.0 * h)))
+    if lab[y, x] != 0:
+        return int(lab[y, x])
+    # jatuh tepat di garis: cari wilayah terdekat dalam 5 piksel
+    r = 5
+    sub = lab[max(0, y - r):y + r + 1, max(0, x - r):x + r + 1]
+    ys, xs = np.nonzero(sub)
+    if len(ys) == 0:
+        raise BuildError("%s: titik (%.1f%%, %.1f%%) jatuh di garis tebal, tidak ada wilayah di dekatnya. "
+                         "Geser titik ke dalam panel." % (what, x_pct, y_pct))
+    oy, ox = max(0, y - r), max(0, x - r)
+    d = (ys + oy - y) ** 2 + (xs + ox - x) ** 2
+    k = int(d.argmin())
+    return int(lab[ys[k] + oy, xs[k] + ox])
+
+
+def flip_divider(d):
+    if isinstance(d, list):
+        return [[100 - p[0], p[1]] for p in d]
+    o = dict(d); o["pts"] = [[100 - p[0], p[1]] for p in d["pts"]]
+    return o
+
+
+def mirror_spec(src):
+    """Turunkan spesifikasi tampilan kanan dari kiri (gambar dicermin, nomor ditukar)."""
+    out = {k: v for k, v in src.items() if k not in ("mirror_from",)}
+    out["_flip"] = True
+    out["panels"] = {}
+    for n, pts in (src.get("panels") or {}).items():
+        out["panels"][str(PAIR.get(int(n), int(n)))] = [[100 - p[0], p[1]] for p in pts]
+    out["exclude"] = [[100 - p[0], p[1]] for p in (src.get("exclude") or [])]
+    out["dividers"] = [flip_divider(d) for d in (src.get("dividers") or [])]
+    if src.get("trim"):
+        out["trim"] = {str(PAIR.get(int(n), int(n))): v for n, v in src["trim"].items()}
+    return out
+
+
+def expand_symmetric(spec):
+    """symmetric:true -> otomatis tambah titik cermin (kiri-kanan mobil) untuk tiap panel & exclude."""
+    panels = {}
+    for n, pts in (spec.get("panels") or {}).items():
+        n = int(n)
+        panels.setdefault(n, []).extend(pts)
+        panels.setdefault(PAIR.get(n, n), []).extend([[100 - p[0], p[1]] for p in pts])
+    out = dict(spec)
+    out["panels"] = {str(k): v for k, v in panels.items()}
+    ex = list(spec.get("exclude") or [])
+    out["exclude"] = ex + [[100 - p[0], p[1]] for p in ex]
+    dv = list(spec.get("dividers") or [])
+    out["dividers"] = dv + [flip_divider(d) for d in dv]
+    return out
+
+
+def build_art_view(model_dir, mid, view, spec, notes):
+    what = "%s/%s" % (mid, view)
+    art_name = spec.get("art")
+    if not art_name:
+        raise BuildError("%s: 'art' (file gambar garis) belum diisi" % what)
+    art_path = os.path.join(model_dir, art_name)
+    if not os.path.exists(art_path):
+        raise BuildError("%s: file %s tidak ada" % (what, art_name))
+    ink = load_art(art_path, flip=bool(spec.get("_flip")), ink_mode=spec.get("ink", "auto"))
+    h, w = ink.shape
+    if spec.get("symmetric"):
+        spec = expand_symmetric(spec)
+    gap = int(spec.get("gap", DEFAULT_GAP))
+    div_seg, div_vis = draw_dividers((h, w), spec.get("dividers"))
+    if spec.get("_extra_ink") is not None:   # khusus tes
+        div_seg = div_seg | spec["_extra_ink"]
+    lab, bg = segment(ink | div_seg, gap)
+
+    # --- tentukan wilayah tiap panel
+    panel_labels = {}
+    owner = {}
+    seed_pos = {}
+    for n_s, pts in sorted((spec.get("panels") or {}).items(), key=lambda kv: int(kv[0])):
+        n = int(n_s)
+        if n not in PANEL_NAMES:
+            raise BuildError("%s: nomor panel %s tidak dikenal (harus 1-21)" % (what, n_s))
+        if not pts:
+            raise BuildError("%s: panel %d tidak punya titik" % (what, n))
+        for p in pts:
+            l = seed_label(lab, p[0], p[1], "%s panel %d" % (what, n))
+            if l in bg:
+                raise BuildError(
+                    "%s: BOCOR. Titik panel %d (%.1f%%, %.1f%%) masuk ke area LUAR mobil. Ada garis siluet yang "
+                    "putus di sekitar panel itu. Perbaiki gambar garisnya, atau naikkan \"gap\" (sekarang %d) "
+                    "untuk menutup celah kecil." % (what, n, p[0], p[1], gap))
+            if l in owner and owner[l] != n:
+                other = seed_pos.get(l)
+                raise BuildError(
+                    "%s: panel %d dan panel %d jatuh di WILAYAH YANG SAMA (titik %s dan [%.1f, %.1f]). Di gambar garis "
+                    "tidak ada garis pemisah di antara keduanya. Tambahkan \"dividers\" (garis pemisah tak kasatmata) "
+                    "di model.json, mis. \"dividers\": [[[x1,y1],[x2,y2]]], atau naikkan \"gap\" bila garisnya hanya "
+                    "putus kecil." % (what, owner[l], n, other, p[0], p[1]))
+            owner[l] = n
+            seed_pos.setdefault(l, [p[0], p[1]])
+            panel_labels.setdefault(n, set()).add(l)
+
+    excl_labels = set()
+    for p in (spec.get("exclude") or []):
+        l = seed_label(lab, p[0], p[1], "%s exclude" % what)
+        if l in bg:
+            raise BuildError("%s: titik exclude (%.1f%%, %.1f%%) ada di luar mobil / bocor." % (what, p[0], p[1]))
+        if l in owner:
+            raise BuildError("%s: titik exclude (%.1f%%, %.1f%%) jatuh di panel %d. Pindahkan titiknya ke "
+                             "kaca/lampu/gril/roda." % (what, p[0], p[1], owner[l]))
+        excl_labels.add(l)
+
+    # --- gambar ID map & exclude
+    idimg = np.zeros((h, w, 3), np.uint8)
+    panels_meta = {}
+    for n in sorted(panel_labels):
+        m = np.isin(lab, list(panel_labels[n]))
+        rgb = panel_rgb(n)
+        idimg[m] = rgb
+        x, y, r = pole(m)
+        area = int(m.sum())
+        if area < 40:
+            notes.append("PERINGATAN %s: panel %d sangat kecil (%d px), cek titiknya." % (what, n, area))
+        elif r < 3:
+            notes.append("PERINGATAN %s: panel %d sangat tipis (tebal ~%.0f px); nomornya akan menimpa garis." % (what, n, 2 * r))
+        panels_meta[str(n)] = {"rgb": list(rgb), "c": [round(100.0 * (x + 0.5) / w, 1), round(100.0 * (y + 0.5) / h, 1)]}
+    if len(set(tuple(v["rgb"]) for v in panels_meta.values())) != len(panels_meta):
+        raise BuildError("%s: warna ID panel bentrok (bug alat)" % what)
+
+    exmask = np.isin(lab, list(excl_labels)) if excl_labels else np.zeros((h, w), bool)
+    ex = np.zeros((h, w, 4), np.uint8)
+    ex[exmask] = (255, 255, 255, 255)
+    line = np.zeros((h, w, 4), np.uint8)
+    line[ink | div_vis] = (0, 0, 0, 255)
+
+    unlabeled = [n for n in sorted(TYPICAL.get(view, set())) if str(n) not in panels_meta]
+    if unlabeled and not spec.get("allow_missing"):
+        notes.append("INFO %s: panel lazim belum diberi titik: %s (abaikan bila memang tidak ada di mobil ini)"
+                     % (what, ", ".join("%d %s" % (n, PANEL_NAMES[n]) for n in unlabeled)))
+
+    rect = spec.get("rect") or fit_rect(w, h)
+    entry = {"rect": rect, "idmap": {
+        "line": data_uri(Image.fromarray(line, "RGBA"), "RGBA"),
+        "id": data_uri(Image.fromarray(idimg, "RGB"), "RGB"),
+        "exclude": data_uri(Image.fromarray(ex, "RGBA"), "RGBA"),
+        "panels": panels_meta}}
+    if spec.get("trim"):
+        entry["idmap"]["trim"] = spec["trim"]
+    return entry, {"ink": ink, "lab": lab, "idimg": idimg, "ex": exmask, "meta": panels_meta, "w": w, "h": h}
+
+
+def build_prebuilt_view(model_dir, mid, view, spec, notes=None):
+    what = "%s/%s" % (mid, view)
+    f = spec.get("files") or {}
+    out = {}
+    for part in ("line", "id", "exclude"):
+        p = os.path.join(model_dir, f.get(part, ""))
+        if not f.get(part) or not os.path.exists(p):
+            raise BuildError("%s: file %s untuk '%s' tidak ada" % (what, f.get(part), part))
+        out[part] = file_uri(p)
+    # titik nomor harus berada DI DALAM panelnya; bila tidak, hitung ulang dari ID map
+    idimg = np.array(Image.open(os.path.join(model_dir, f["id"])).convert("RGB"))
+    exa = np.array(Image.open(os.path.join(model_dir, f["exclude"])).convert("RGBA"))[..., 3] > 0
+    h, w = idimg.shape[:2]
+    panels = {}
+    for n, m in spec["panels"].items():
+        m = dict(m)
+        region = (idimg == np.array(m["rgb"])).all(axis=2)
+        cx = min(w - 1, max(0, int(m["c"][0] / 100.0 * w)))
+        cy = min(h - 1, max(0, int(m["c"][1] / 100.0 * h)))
+        if region.any() and (not region[cy, cx] or exa[cy, cx]):
+            x, y, _ = pole(region & ~exa)
+            m["c"] = [float(round(100.0 * (x + 0.5) / w, 1)), float(round(100.0 * (y + 0.5) / h, 1))]
+            if notes is not None:
+                notes.append("INFO %s: titik nomor panel %s di luar panelnya, dipindah otomatis ke %s" % (what, n, m["c"]))
+        panels[n] = m
+    out["panels"] = panels
+    if spec.get("trim"):
+        out["trim"] = spec["trim"]
+    return {"rect": spec["rect"], "idmap": out}
+
+
+# ---------------------------------------------------------------- preview / saran
+def _font(size):
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def render_preview(info, path):
+    h, w = info["h"], info["w"]
+    img = np.full((h, w, 3), 255, np.uint8)
+    img[info["idimg"].any(axis=2)] = info["idimg"][info["idimg"].any(axis=2)]
+    img[info["ex"]] = (205, 210, 216)
+    img[info["ink"]] = (0, 0, 0)
+    im = Image.fromarray(img, "RGB")
+    d = ImageDraw.Draw(im)
+    f = _font(max(14, w // 40))
+    for n, m in info["meta"].items():
+        cx, cy = m["c"][0] / 100.0 * w, m["c"][1] / 100.0 * h
+        r = max(10, w // 55)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(17, 17, 17), outline=(255, 255, 255), width=2)
+        d.text((cx, cy), n, fill=(255, 255, 255), font=f, anchor="mm")
+    im.save(path)
+
+
+def render_suggest(model_dir, mid, view, spec, outdir):
+    ink = load_art(os.path.join(model_dir, spec["art"]), flip=bool(spec.get("_flip")), ink_mode=spec.get("ink", "auto"))
+    h, w = ink.shape
+    dseg, _ = draw_dividers((h, w), spec.get("dividers"))
+    lab, bg = segment(ink | dseg, int(spec.get("gap", DEFAULT_GAP)))
+    ids = [i for i in np.unique(lab) if i != 0 and int(i) not in bg]
+    rng = np.random.default_rng(7)
+    img = np.full((h, w, 3), 255, np.uint8)
+    rows = []
+    for i in ids:
+        m = lab == i
+        a = int(m.sum())
+        if a < 30:
+            continue
+        img[m] = rng.integers(110, 240, 3)
+        x, y, r = pole(m)
+        rows.append((a, int(i), x, y))
+    img[ink] = (0, 0, 0)
+    img[dseg & ~ink] = (200, 0, 0)   # pemisah tak kasatmata tampil merah
+    im = Image.fromarray(img, "RGB")
+    dr = ImageDraw.Draw(im)
+    f = _font(max(13, w // 55))
+    rows.sort(reverse=True)
+    print("Wilayah tertutup di %s/%s (urut dari terbesar). Salin titiknya ke model.json:" % (mid, view))
+    print("  no | luas%%  | titik [x%%, y%%]")
+    for k, (a, i, x, y) in enumerate(rows, 1):
+        px, py = round(100.0 * x / w, 1), round(100.0 * y / h, 1)
+        print("  %2d | %5.2f | [%s, %s]" % (k, 100.0 * a / (w * h), px, py))
+        dr.text((x, y), str(k), fill=(160, 0, 0), font=f, anchor="mm")
+    os.makedirs(outdir, exist_ok=True)
+    p = os.path.join(outdir, "%s.wilayah.png" % view)
+    im.save(p)
+    print("Peta wilayah: %s" % os.path.relpath(p, ROOT))
+
+
+# ---------------------------------------------------------------- model.json
+def load_models(only=None):
+    models = {}
+    if not os.path.isdir(MODELS_DIR):
+        return models
+    for name in sorted(os.listdir(MODELS_DIR)):
+        d = os.path.join(MODELS_DIR, name)
+        mj = os.path.join(d, "model.json")
+        if name.startswith("_") or not os.path.isfile(mj):
+            continue
+        with open(mj, encoding="utf-8") as f:
+            spec = json.load(f)
+        if spec.get("id") != name:
+            raise BuildError("car-models/%s/model.json: \"id\" harus sama dengan nama folder (%s)" % (name, name))
+        models[name] = (d, spec)
+    return models
+
+
+def build_model(d, spec, notes, preview):
+    mid = spec["id"]
+    result = {}
+    views = spec.get("views") or {}
+    for v in views:
+        if v not in VIEWS:
+            raise BuildError("%s: tampilan '%s' tidak dikenal (kiri/kanan/depan/belakang/atas)" % (mid, v))
+    missing = [v for v in VIEWS if v not in views]
+    if missing:
+        raise BuildError("%s: tampilan belum lengkap: %s (app butuh kelima tampilan)" % (mid, ", ".join(missing)))
+    resolved = {}
+    for v in VIEWS:
+        s = views[v]
+        if s.get("mirror_from"):
+            src = views[s["mirror_from"]]
+            if src.get("mirror_from") or spec.get("prebuilt"):
+                raise BuildError("%s/%s: mirror_from harus menunjuk tampilan yang bukan hasil cermin" % (mid, v))
+            m = mirror_spec(src)
+            for k, val in s.items():  # override lokal (rect, gap, dll.)
+                if k != "mirror_from":
+                    m[k] = val
+            s = m
+        resolved[v] = s
+    pdir = os.path.join(d, "_preview")
+    for v in VIEWS:
+        s = resolved[v]
+        if spec.get("prebuilt"):
+            result[v] = build_prebuilt_view(d, mid, v, s, notes)
+        else:
+            entry, info = build_art_view(d, mid, v, s, notes)
+            result[v] = entry
+            if preview:
+                os.makedirs(pdir, exist_ok=True)
+                render_preview(info, os.path.join(pdir, "%s.png" % v))
+    return result
+
+
+def js_pack(pack):
+    body = json.dumps(pack, separators=(",", ":"), ensure_ascii=False, sort_keys=True)
+    return ("/* DIHASILKAN oleh tools/build_models.py dari car-models/. JANGAN diedit manual. */\n"
+            "var MODEL_PACK=" + body + ";\n")
+
+
+# ---------------------------------------------------------------- cek registry
+def node_json(js_path, expr):
+    if not shutil.which("node"):
+        return None
+    code = "var fs=require('fs');var vm=require('vm');var c={};vm.createContext(c);" \
+           "vm.runInContext(fs.readFileSync(%s,'utf8'),c);process.stdout.write(JSON.stringify(vm.runInContext(%s,c)));" % (json.dumps(js_path), json.dumps(expr))
+    return json.loads(subprocess.check_output(["node", "-e", code], cwd=ROOT).decode("utf-8"))
+
+
+def check_registry(pack_ids, notes):
+    errors = []
+    if not os.path.exists(REGISTRY):
+        return ["models/registry.js tidak ada"]
+    reg = node_json(REGISTRY, "typeof MODEL_REGISTRY==='undefined'?null:MODEL_REGISTRY")
+    if reg is None:
+        notes.append("INFO: node tidak ditemukan / registry kosong, cek registry dilewati")
+        return errors
+    legacy_ids = set()
+    if os.path.exists(LEGACY):
+        with open(LEGACY, encoding="utf-8") as f:
+            txt = f.read()
+        legacy_ids = set(json.loads(txt[txt.index("var LEGACY_MODELS=") + len("var LEGACY_MODELS="):txt.rindex(";")]).keys())
+    known = set(pack_ids) | legacy_ids
+    fams = {e["family"] for e in reg if not e.get("alias")}
+    used = set()
+    for i, e in enumerate(reg):
+        tag = "registry[%d] %s" % (i, e.get("alias") or e.get("family"))
+        if not e.get("match"):
+            errors.append("%s: 'match' kosong" % tag)
+        if e.get("alias"):
+            if e.get("family") not in fams:
+                errors.append("%s: alias menunjuk family '%s' yang tidak ada" % (tag, e.get("family")))
+            continue
+        if e.get("single"):
+            used.add(e["single"]["id"])
+            if e["single"]["id"] not in known:
+                errors.append("%s: gambar '%s' tidak ada di car-models/ maupun legacy.js" % (tag, e["single"]["id"]))
+        elif e.get("gens"):
+            prev = -1
+            for g in e["gens"]:
+                used.add(g["id"])
+                if g["id"] not in known:
+                    errors.append("%s: gambar '%s' tidak ada di car-models/ maupun legacy.js" % (tag, g["id"]))
+                if g["until"] <= prev:
+                    errors.append("%s: 'until' harus naik (lama -> baru)" % tag)
+                prev = g["until"]
+            if e["gens"][-1]["until"] < 9999:
+                errors.append("%s: generasi terakhir harus until:9999" % tag)
+            if e.get("fallbackGen") is not None and not (0 <= e["fallbackGen"] < len(e["gens"])):
+                errors.append("%s: fallbackGen di luar jangkauan" % tag)
+        else:
+            errors.append("%s: harus punya 'gens' atau 'single' (atau 'alias')" % tag)
+    for mid in pack_ids:
+        if mid not in used:
+            notes.append("PERINGATAN: model car-models/%s belum dipakai di models/registry.js (tidak akan pernah terdeteksi)" % mid)
+    return errors
+
+
+def check_pack_fresh(pack):
+    """Bandingkan pack.js yang ada dengan hasil build (rect, panel, warna, titik nomor; bukan byte gambar,
+    karena encoder WebP bisa beda antar versi Pillow)."""
+    if not os.path.exists(PACK):
+        return "pack.js belum ada"
+    with open(PACK, encoding="utf-8") as f:
+        txt = f.read()
+    cur = json.loads(txt[txt.index("var MODEL_PACK=") + len("var MODEL_PACK="):txt.rindex(";")])
+    def sig(p):
+        return {m: {v: {"rect": e["rect"], "panels": e["idmap"]["panels"], "trim": e["idmap"].get("trim")}
+                    for v, e in views.items()} for m, views in p.items()}
+    a, b = sig(cur), sig(pack)
+    if set(a) != set(b):
+        return "daftar model beda: %s" % sorted(set(a) ^ set(b))
+    for m in b:
+        if a[m] != b[m]:
+            return "isi model %s beda dari car-models/%s/model.json" % (m, m)
+    return None
+
+
+# ---------------------------------------------------------------- main
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Bangun library model mobil 2D")
+    ap.add_argument("--check", action="store_true", help="validasi saja, tanpa menulis pack.js")
+    ap.add_argument("--only", help="id model: preview hanya model ini")
+    ap.add_argument("--no-preview", action="store_true")
+    ap.add_argument("--suggest", nargs=2, metavar=("ID", "TAMPILAN"), help="peta wilayah bernomor untuk membantu mengisi titik panel")
+    a = ap.parse_args(argv)
+
+    try:
+        models = load_models()
+        if a.suggest:
+            mid, view = a.suggest
+            if mid not in models:
+                raise BuildError("car-models/%s/model.json tidak ada" % mid)
+            d, spec = models[mid]
+            s = (spec.get("views") or {}).get(view)
+            if not s:
+                raise BuildError("tampilan %s belum ada di model.json" % view)
+            if s.get("mirror_from"):
+                s = mirror_spec(spec["views"][s["mirror_from"]])
+            render_suggest(d, mid, view, s, os.path.join(d, "_preview"))
+            return 0
+
+        notes, pack = [], {}
+        for mid, (d, spec) in models.items():
+            pack[mid] = build_model(d, spec, notes, preview=not a.no_preview and not a.check and (a.only in (None, mid)))
+        errors = check_registry(list(pack), notes)
+        for n in notes:
+            print(n)
+        if errors:
+            for e in errors:
+                print("ERROR:", e)
+            return 1
+        if a.check:
+            stale = check_pack_fresh(pack)
+            if stale:
+                print("ERROR: pack.js kedaluwarsa (%s). Jalankan: python3 tools/build_models.py" % stale)
+                return 1
+            print("OK: %d model di car-models/ valid dan pack.js up to date." % len(pack))
+            return 0
+        os.makedirs(os.path.dirname(PACK), exist_ok=True)
+        with open(PACK, "w", encoding="utf-8", newline="\n") as f:
+            f.write(js_pack(pack))
+        print("OK: %d model -> %s (%d KB)" % (len(pack), os.path.relpath(PACK, ROOT), os.path.getsize(PACK) // 1024))
+        return 0
+    except BuildError as e:
+        print("ERROR:", e)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

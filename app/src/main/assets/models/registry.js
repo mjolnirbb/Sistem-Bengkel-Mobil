@@ -1,0 +1,78 @@
+/* ===================================================================
+   DAFTAR MODEL MOBIL  (data, bukan kode)
+   -------------------------------------------------------------------
+   Aplikasi membaca daftar ini untuk menebak gambar dari tulisan
+   "Jenis Mobil" (mis. "Avanza G 2015"). Menambah model = menambah
+   satu entri di sini + satu folder di car-models/ (lihat
+   docs/TAMBAH-MODEL.md). Tidak perlu menyentuh index.html.
+
+   URUTAN = PRIORITAS. Alias (Veloz, Terios, Xpander, ...) HARUS
+   berada di atas model induknya, supaya "Avanza Veloz" dicocokkan
+   sebagai Veloz dulu.
+
+   Ada 3 jenis entri:
+
+   1) Model dengan beberapa generasi (gambar beda tiap tahun):
+      {family:"avanza", match:["avanza"], hint:"Avanza", fallbackGen:2,
+       gens:[{id:"avanza-awal", label:"Avanza lama (2004-2011)", until:2011},
+             ...,
+             {id:"avanza-2022", label:"Avanza baru (2022 ke atas)", until:9999}]}
+      - gens diurut dari tahun lama ke baru; generasi dipilih yang
+        pertama dengan  tahun <= until.  until:9999 = "sampai sekarang".
+      - id = nama folder di car-models/ (atau kunci di models/legacy.js).
+      - fallbackGen = nomor generasi (mulai 0) kalau tahun tidak ditulis.
+      - pick (opsional) = kata di teks yang memaksa generasi tertentu:
+        pick:[{has:"zenix", gen:2}, {has:"reborn", gen:1}]
+
+   2) Model tunggal (satu gambar untuk semua tahun):
+      {family:"brio", match:["brio"], hint:"Brio",
+       single:{id:"brio", label:"Brio"}}
+
+   3) Alias (nama lain / kembaran bodi):
+      {alias:"veloz", match:["veloz"], family:"avanza",
+       note:"Veloz (bentuk Avanza)"}
+      - gen (opsional) memaksa nomor generasi model induknya.
+      - family tunggal boleh jadi tujuan alias (Ayla -> Agya).
+
+   match = daftar kata kunci huruf kecil. Kata kunci berbentuk array
+   berarti SEMUA kata di dalamnya harus ada: ["gran","max"].
+   =================================================================== */
+var MODEL_REGISTRY=[
+  /* --- alias: harus di atas model induk --- */
+  {alias:"xpander",match:["xpander"],family:"livina",gen:2,hint:"Xpander",note:"Xpander (bentuk Livina All New)"},
+  {alias:"veloz",match:["veloz"],family:"avanza",hint:"Veloz",note:"Veloz (bentuk Avanza)"},
+  {alias:"terios",match:["terios"],family:"rush",hint:"Terios",note:"Terios (bentuk Rush)"},
+
+  /* --- model bergenerasi --- */
+  {family:"livina",match:["livina"],hint:"Livina",fallbackGen:1,
+    pick:[{has:"all new",gen:2}],
+    gens:[
+      {id:"livina-grand-awal",label:"Grand Livina lama (sebelum 2013)",until:2012},
+      {id:"livina-grand-facelift",label:"Grand Livina facelift (2013-2018)",until:2018},
+      {id:"livina-allnew",label:"Livina All New (2019 ke atas)",until:9999}]},
+  {family:"avanza",match:["avanza"],hint:"Avanza",fallbackGen:2,
+    gens:[
+      {id:"avanza-awal",label:"Avanza lama (2004-2011)",until:2011},
+      {id:"avanza-2012",label:"Avanza (2012-2014)",until:2014},
+      {id:"avanza-2015",label:"Grand Avanza (2015-2021)",until:2021},
+      {id:"avanza-2022",label:"Avanza baru (2022 ke atas)",until:9999}]},
+  {family:"rush",match:["rush"],hint:"Rush",fallbackGen:1,
+    gens:[
+      {id:"rush-awal",label:"Rush lama, ban serep belakang (sebelum 2018)",until:2017},
+      {id:"rush-2018",label:"Rush baru (2018 ke atas)",until:9999}]},
+  {family:"innova",match:["innova","kijang","zenix"],hint:"Innova",fallbackGen:1,protoKey:"innova",
+    pick:[{has:"zenix",gen:2},{has:"reborn",gen:1}],
+    gens:[
+      {id:"innova-awal",label:"Kijang Innova (sebelum 2016)",until:2015},
+      {id:"innova-reborn",label:"Innova Reborn (2016-2022)",until:2022},
+      {id:"innova-zenix",label:"Innova Zenix (2023 ke atas)",until:9999}]},
+
+  /* --- model tunggal --- */
+  {family:"agya",match:["agya"],hint:"Agya",single:{id:"agya",label:"Agya 2023 ke atas"}},
+  {alias:"ayla",match:["ayla"],family:"agya",hint:"Ayla",note:"Ayla (gambar Agya, bentuk sama)"},
+  {family:"sigra",match:["sigra"],hint:"Sigra",single:{id:"sigra",label:"Sigra / Calya"}},
+  {alias:"calya",match:["calya"],family:"sigra",hint:"Calya",note:"Calya (gambar Sigra, bentuk sama)"},
+  {family:"brio",match:["brio"],hint:"Brio",single:{id:"brio",label:"Brio"}},
+  {family:"granmax",match:["granmax",["gran","max"]],hint:"Gran Max",single:{id:"granmax-pickup",label:"Gran Max Pickup"}},
+  {family:"carry",match:["carry"],hint:"Carry",single:{id:"carry-pickup",label:"Carry Pickup"}}
+];
