@@ -97,8 +97,9 @@ var MODEL_REGISTRY=[
     gens:[
       {id:"hrv-2015",label:"HR-V (2015-2021)",until:2021},
       {id:"hrv-2022",label:"HR-V baru (2022 ke atas)",until:9999}]},
-  {family:"brv",match:["brv",["br","v"]],hint:"BR-V",fallbackGen:0,
+  {family:"brv",match:["brv",["br","v"]],hint:"BR-V",fallbackGen:1,
     gens:[
+      {id:"brv-2016",label:"BR-V (2016-2021)",until:2021},
       {id:"brv-2022",label:"BR-V baru (2022 ke atas)",until:9999}]},
   {family:"crv",match:["crv",["cr","v"]],hint:"CR-V",fallbackGen:0,
     gens:[
@@ -113,6 +114,7 @@ var MODEL_REGISTRY=[
   {alias:"rocky",match:["rocky"],family:"raize",hint:"Rocky",note:"Rocky (gambar Raize, bentuk sama)"},
   {family:"raize",match:["raize"],hint:"Raize",single:{id:"raize",label:"Raize / Rocky (2021 ke atas)"}},
   {family:"xl7",match:["xl7",["xl","7"]],hint:"XL7",single:{id:"xl7",label:"XL7 (2020 ke atas)"}},
+  {family:"ignis",match:["ignis"],hint:"Ignis",single:{id:"ignis",label:"Ignis (2017 ke atas)"}},
   {family:"confero",match:["confero"],hint:"Confero",single:{id:"confero",label:"Confero (2017 ke atas)"}},
   {family:"almaz",match:["almaz"],hint:"Almaz",single:{id:"almaz",label:"Almaz (2019 ke atas)"}},
   {family:"cortez",match:["cortez"],hint:"Cortez",single:{id:"cortez",label:"Cortez (2018 ke atas)"}},
@@ -122,6 +124,8 @@ var MODEL_REGISTRY=[
   {family:"sigra",match:["sigra"],hint:"Sigra",single:{id:"sigra",label:"Sigra / Calya"}},
   {alias:"calya",match:["calya"],family:"sigra",hint:"Calya",note:"Calya (gambar Sigra, bentuk sama)"},
   {family:"brio",match:["brio"],hint:"Brio",single:{id:"brio",label:"Brio"}},
+  {family:"baleno",match:["baleno"],hint:"Baleno",single:{id:"baleno",label:"Baleno Hatchback (2017 ke atas)"}},
+  {family:"sirion",match:["sirion"],hint:"Sirion",single:{id:"sirion",label:"Sirion (2018 ke atas)"}},
   {family:"granmax",match:["granmax",["gran","max"]],hint:"Gran Max",single:{id:"granmax-pickup",label:"Gran Max Pickup"}},
   {family:"carry",match:["carry"],hint:"Carry",single:{id:"carry-pickup",label:"Carry Pickup"}},
   {family:"traga",match:["traga"],hint:"Traga",single:{id:"traga",label:"Isuzu Traga Pickup"}},

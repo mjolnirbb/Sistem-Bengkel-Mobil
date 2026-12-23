@@ -356,8 +356,8 @@ function markerSvg(list){
     s+='<line x1="'+m.ax+'" y1="'+m.ay+'" x2="'+e.x.toFixed(1)+'" y2="'+e.y.toFixed(1)+'" stroke="#fff" stroke-width="4" stroke-linecap="round" pointer-events="none"/>'+
       '<line x1="'+m.ax+'" y1="'+m.ay+'" x2="'+e.x.toFixed(1)+'" y2="'+e.y.toFixed(1)+'" stroke="'+col+'" stroke-width="1.8" stroke-linecap="round" pointer-events="none"/>'+
       '<circle cx="'+m.ax+'" cy="'+m.ay+'" r="4" fill="'+col+'" stroke="#fff" stroke-width="1.6" pointer-events="none"/>'+
-      '<circle cx="'+m.x+'" cy="'+m.y+'" r="13" fill="'+col+'" stroke="#fff" stroke-width="2.5" pointer-events="none"/>'+
-      '<text x="'+m.x+'" y="'+(m.y+5)+'" text-anchor="middle" font-size="'+m.fs+'" font-weight="800" font-family="ui-monospace,monospace" fill="#fff" pointer-events="none">'+m.text+'</text>';
+      '<circle cx="'+m.x+'" cy="'+m.y+'" r="13" fill="#fff" stroke="#111" stroke-width="2.5" pointer-events="none"/>'+
+      '<text x="'+m.x+'" y="'+(m.y+5)+'" text-anchor="middle" font-size="'+m.fs+'" font-weight="800" font-family="ui-monospace,monospace" fill="#111" pointer-events="none">'+m.text+'</text>';
   });
   return s;
 }
@@ -373,8 +373,8 @@ function markerCanvas(ctx,list){
   ctx.textAlign="center";ctx.textBaseline="middle";
   list.forEach(function(m){
     ctx.beginPath();ctx.arc(m.x,m.y,13,0,7);
-    ctx.fillStyle="#111";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2.5;ctx.stroke();
-    ctx.fillStyle="#fff";ctx.font="800 "+m.fs+"px ui-monospace,monospace";
+    ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle="#111";ctx.lineWidth=2.5;ctx.stroke();
+    ctx.fillStyle="#111";ctx.font="800 "+m.fs+"px ui-monospace,monospace";
     ctx.fillText(m.text,m.x,m.y+1);
   });
 }
@@ -1551,6 +1551,12 @@ function panelAt(car,view,x,y){
   return bd<90*90?best:null;
 }
 
+function formatPlat(v){
+  var t=String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  var m=t.match(/^([A-Z]{1,2})(\d{0,4})([A-Z]{0,3})$/);
+  if(!m)return t;
+  return [m[1],m[2],m[3]].filter(Boolean).join(" ");
+}
 /* ===== Layar daftar ===== */
 function renderList(){
   var q=state.query.trim().toLowerCase().replace(/\s+/g,"");
@@ -1679,7 +1685,7 @@ function renderDetail(){
     b.onclick=function(){c.status=b.getAttribute("data-st");save();renderDetail();toast("Status: "+STATUS[c.status]);};});
   ["plat","warna","mobil","pemilik","hp","target","odo","bensin","barang","catatan","estimasi","dp"].forEach(function(k){
     var el=document.getElementById("f_"+k);
-    el.oninput=function(){c[k]=el.value;save();
+    el.oninput=function(){if(k==="plat")el.value=formatPlat(el.value);c[k]=el.value;save();
       if(k==="estimasi"||k==="dp"){var sb=document.getElementById("sisaBox");
         if(sb)sb.innerHTML=c.estimasi?'Sisa: <b>Rp'+Math.max(0,(Number(c.estimasi)||0)-(Number(c.dp)||0)).toLocaleString("id-ID")+'</b>':"";}
       if(k==="plat")document.querySelector(".plat").textContent=c.plat||"Mobil Baru";};
@@ -2003,7 +2009,7 @@ function renderLabel(car,paperMm){
   }
   /* Kepala label */
   text("MOBIL MASUK",27,true,"center",6);
-  var plate=(car.plat||"-").toUpperCase(),plateSize=fs(56);
+  var plate=formatPlat(car.plat||"-"),plateSize=fs(56);
   ctx.font="800 "+plateSize+"px ui-monospace,monospace";
   var plateW=Math.min(CW,ctx.measureText(plate).width+Math.round(52*s));
   y+=Math.round(6*s);
@@ -2110,7 +2116,8 @@ function validOnlineModels(d){
     if(!m||typeof m!=="object")return false;
     var views=["kiri","kanan","depan","belakang","atas"];
     for(var j=0;j<views.length;j++){var v=m[views[j]];
-      if(!v||typeof v.img!=="string"||v.img.indexOf("data:image/")!==0)return false;
+      var im=v&&(typeof v.img==="string"?v.img:(v.idmap&&typeof v.idmap.line==="string"?v.idmap.line:""));
+      if(!v||im.indexOf("data:image/")!==0)return false;
       if(!Array.isArray(v.rect)||v.rect.length!==4)return false;
       if(v.idmap&&(!v.idmap.panels||typeof v.idmap.panels!=="object"))return false;}}
   return d.registry.every(function(e){return e&&Array.isArray(e.match)&&typeof e.hint==="string";});
@@ -2153,6 +2160,19 @@ loadCachedModels().then(function(cached){
     if(applyOnlineModels(d))return saveCachedModels(d);
   });
 }).catch(function(){/* offline: model bawaan/cache tetap dipakai */});
+/* Semua input teks otomatis huruf kapital saat mengetik */
+document.addEventListener("input",function(e){
+  var el=e.target;
+  if(!el||(el.tagName!=="INPUT"&&el.tagName!=="TEXTAREA"))return;
+  var t=(el.getAttribute("type")||"text").toLowerCase();
+  if(["password","number","date","datetime-local","month","week","time","checkbox","radio","file","hidden"].indexOf(t)>=0)return;
+  var up=el.value.toUpperCase();
+  if(up!==el.value){
+    var a=el.selectionStart,b=el.selectionEnd;
+    el.value=up;
+    try{el.setSelectionRange(a,b);}catch(err){}
+  }
+},true);
 render();
 </script>
 </body>
