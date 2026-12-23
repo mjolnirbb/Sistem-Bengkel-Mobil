@@ -146,5 +146,9 @@ var MODEL_REGISTRY=[
   {family:"granmax",match:["granmax",["gran","max"]],hint:"Gran Max",single:{id:"granmax-pickup",label:"Gran Max Pickup"}},
   {family:"carry",match:["carry"],hint:"Carry",single:{id:"carry-pickup",label:"Carry Pickup"}},
   {family:"traga",match:["traga"],hint:"Traga",single:{id:"traga",label:"Isuzu Traga Pickup"}},
-  {family:"l300",match:["l300",["l","300"]],hint:"L300",single:{id:"l300",label:"Mitsubishi L300 Pickup"}}
+  {family:"l300",match:["l300",["l","300"]],hint:"L300",single:{id:"l300",label:"Mitsubishi L300 Pickup"}},
+  {family:"ranger",match:["ranger"],hint:"Ford Ranger",fallbackGen:0,
+    gens:[
+      {id:"ranger-2012",label:"Ford Ranger Double Cabin T6 (2012-2021)",until:2021},
+      {id:"ranger-2022",label:"Ford Ranger Double Cabin baru (2022 ke atas)",until:9999}]}
 ];
