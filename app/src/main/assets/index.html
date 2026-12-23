@@ -1318,7 +1318,26 @@ function appInfo(){var n=native();try{if(n&&n.getAppInfo)return JSON.parse(n.get
 var FILL_UI={glass:"#cfe4f7",tire:"#26282c",hub:"#cfd3da",light:"#fde68a",tail:"#fca5a5",line:"transparent",dark:"#3a3d43",plate:"#ffffff"};
 var FILL_MONO={glass:"#d9d9d9",tire:"#111111",hub:"#ffffff",light:"#eeeeee",tail:"#bbbbbb",line:"transparent",dark:"#333333",plate:"#ffffff"};
 /* ===== Pipeline ID map (Agya) ===== */
-var IDMAP_IMG={},IDMAP_MASK={},IDMAP_HATCH={};
+var IDMAP_IMG={},IDMAP_MASK={},IDMAP_HATCH={},IDMAP_LINE_SOLID={};
+function idmapLineSolid(g){ /* Garis penutup solid: piksel tinta lineart
+   (alpha>24) dijadikan hitam pekat. Arsiran boleh masuk sampai ke
+   dalam garis (dilate, tanpa celah putih) tapi garis solid ini
+   digambar paling atas, jadi titik/diagonal tertutup sempurna di
+   dalam panel, tidak tembus keluar garis seperti label lama. */
+  var key=g.key;if(IDMAP_LINE_SOLID[key])return IDMAP_LINE_SOLID[key];
+  var ln=idmapImg(g.idmap.line);
+  if(!ln||!ln.complete||!ln.naturalWidth)return null;
+  var cv=document.createElement("canvas");cv.width=ln.naturalWidth;cv.height=ln.naturalHeight;
+  var cx=cv.getContext("2d");cx.drawImage(ln,0,0);
+  var d;try{d=cx.getImageData(0,0,cv.width,cv.height);}catch(e){return null;}
+  for(var i=0;i<d.data.length;i+=4){
+    if(d.data[i+3]>24){d.data[i]=d.data[i+1]=d.data[i+2]=17;d.data[i+3]=255;}
+    else d.data[i+3]=0;
+  }
+  cx.putImageData(d,0,0);
+  IDMAP_LINE_SOLID[key]={canvas:cv,uri:cv.toDataURL("image/png")};
+  return IDMAP_LINE_SOLID[key];
+}
 function idmapImg(src){
   if(!IDMAP_IMG[src]&&typeof Image!=="undefined"){
     var im=new Image();im.src=src;IDMAP_IMG[src]=im;
@@ -1392,7 +1411,12 @@ function idmapMask(g,panelId){
   dx.globalCompositeOperation="destination-in";dx.drawImage(allowed,0,0);
   dx.globalCompositeOperation="destination-out";
   if(ex)dx.drawImage(ex,0,0);
-  dx.drawImage(ln,0,0);
+  /* Mask biner keras: alpha dibulatkan 0/255, tidak ada pinggiran
+     semi-transparan yang menyebar saat gambar diskala. Arsiran di
+     dalam garis ditutup lineart solid paling atas. */
+  var md=dx.getImageData(0,0,dil.width,dil.height);
+  for(var mi=3;mi<md.data.length;mi+=4)md.data[mi]=md.data[mi]>96?255:0;
+  dx.putImageData(md,0,0);
   IDMAP_MASK[key]=dil;
   return dil;
 }
@@ -1479,7 +1503,8 @@ function svgDiagram(car,view,interactive){
       if(uri)panelsBody+='<image href="'+uri+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
     });
     idmapImg(g.idmap.id);
-    detailsBody='<image href="'+g.idmap.line+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
+    var solid=idmapLineSolid(g);
+    detailsBody='<image href="'+(solid?solid.uri:g.idmap.line)+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
     body=panelsBody+detailsBody;
     s+=xf?'<g transform="'+xf.matrix+'">'+body+'</g>':body;
     s+=workedPanelMarkers(car,g,view,interactive?vb:null,xf?xf.pt:null);
@@ -1511,7 +1536,7 @@ function svgDiagram(car,view,interactive){
           bw=Math.max.apply(null,xs)-bx+4,bh=Math.max.apply(null,ys)-by+4,
           mid2="pm"+(++MASK_SEQ);
       panelsBody+='<defs><mask id="'+mid2+'" maskUnits="userSpaceOnUse" x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'">'+
-        '<path fill-rule="evenodd" d="'+p.d+'" fill="#fff" stroke="#fff" stroke-width="3.6" stroke-linejoin="round"/></mask></defs>'+
+        '<path fill-rule="evenodd" d="'+p.d+'" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></mask></defs>'+
         '<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" fill="'+fill+'" fill-opacity="0.88" mask="url(#'+mid2+')"/>';
       return;
     }
@@ -1838,15 +1863,16 @@ function makePattern(kind,proto){
   if(proto){
     var pp=document.createElement("canvas");var px=pp.getContext("2d");
     if(kind==="cat"){
-      pp.width=pp.height=12;px.fillStyle="#fff";px.fillRect(0,0,12,12);
+      pp.width=pp.height=12; /* latar transparan: tile putih lama
+         menimpa arsiran panel tetangga di zona dilate, bikin celah
+         putih dan titik terpotong; sekarang hanya garis hitamnya. */
       px.fillStyle="#111";px.fillRect(0,0,3,12);
       var pat=px.createPattern(pp,"repeat");
       if(pat.setTransform&&typeof DOMMatrix!=="undefined")
         pat.setTransform(new DOMMatrix().rotate(45));
       return pat;
     }
-    pp.width=pp.height=14;px.fillStyle="#fff";px.fillRect(0,0,14,14);
-    px.fillStyle="#111";
+    pp.width=pp.height=14;px.fillStyle="#111";
     px.beginPath();px.arc(3.5,3.5,2,0,7);px.fill();
     px.beginPath();px.arc(10.5,10.5,2,0,7);px.fill();
     return px.createPattern(pp,"repeat");
@@ -1856,7 +1882,7 @@ function makePattern(kind,proto){
   var pc=document.createElement("canvas");
   var x=pc.getContext("2d");x.fillStyle="#fff";x.fillStyle="#000";
   if(kind==="cat"){
-    pc.width=pc.height=18;x.fillStyle="#fff";x.fillRect(0,0,18,18);
+    pc.width=pc.height=18;
     x.strokeStyle="#000";x.lineWidth=2.4;x.lineCap="square";
     x.beginPath();
     x.moveTo(-4.5,4.5);x.lineTo(4.5,-4.5);
@@ -1864,7 +1890,7 @@ function makePattern(kind,proto){
     x.moveTo(13.5,22.5);x.lineTo(22.5,13.5);
     x.stroke();
   }else{
-    pc.width=pc.height=16;x.fillStyle="#fff";x.fillRect(0,0,16,16);x.fillStyle="#000";
+    pc.width=pc.height=16;x.fillStyle="#000";
     x.beginPath();x.arc(4,4,1.9,0,7);x.fill();
     x.beginPath();x.arc(12,12,1.9,0,7);x.fill();
   }
@@ -1930,7 +1956,7 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
         maskC.width=hatch.width;maskC.height=hatch.height;
         var mx2=maskC.getContext("2d");mx2.translate(-bx,-by);
         mx2.fillStyle="#fff";mx2.fill(path,"evenodd");
-        mx2.strokeStyle="#fff";mx2.lineWidth=3.6;mx2.lineJoin="round";mx2.stroke(path);
+        mx2.strokeStyle="#fff";mx2.lineWidth=1.6;mx2.lineJoin="round";mx2.stroke(path);
         hx.setTransform(1,0,0,1,0,0);
         hx.globalCompositeOperation="destination-in";
         hx.drawImage(maskC,0,0);
@@ -1980,12 +2006,14 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
         hx.drawImage(mask,g.rect[0]*2,g.rect[1]*2,g.rect[2]*2,g.rect[3]*2);
         ox.drawImage(hc,0,0);
       });
-      var lim=idmapImg(g.idmap.line);
-      if(lim&&lim.complete&&lim.naturalWidth){
+      var solid=idmapLineSolid(g),lim=solid?solid.canvas:idmapImg(g.idmap.line);
+      if(lim&&(solid||(lim.complete&&lim.naturalWidth))){
         ox.imageSmoothingEnabled=false;
         ox.drawImage(lim,g.rect[0]*2,g.rect[1]*2,g.rect[2]*2,g.rect[3]*2);
       }
-      ctx.imageSmoothingEnabled=true;
+      /* Downsample tanpa smoothing: tepi arsiran/garis tetap keras,
+         titik tidak blur menyeberang garis. */
+      ctx.imageSmoothingEnabled=false;
       ctx.drawImage(off,0,0,640,300);
       return;
     }
