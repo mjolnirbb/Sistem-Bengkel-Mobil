@@ -2098,6 +2098,61 @@ function render(){
   else if(state.screen==="print")renderPrint();
   else renderList();
 }
+/* Model online: pack diunduh sekali dari worker, disimpan di IndexedDB,
+   sesudah itu dipakai offline. Model bawaan APK tetap jalan tanpa internet.
+   Data online hanya JSON (bukan kode), divalidasi sebelum dipakai. */
+var ONLINE_MODELS_URL="https://bengkel-models.dani-ridwan0893.workers.dev/models.json";
+var ONLINE_MODELS_VERSION=0;
+function validOnlineModels(d){
+  if(!d||typeof d.version!=="number"||!Array.isArray(d.registry)||!d.pack||typeof d.pack!=="object")return false;
+  var ids=Object.keys(d.pack);if(!ids.length||ids.length>500)return false;
+  for(var i=0;i<ids.length;i++){var m=d.pack[ids[i]];
+    if(!m||typeof m!=="object")return false;
+    var views=["kiri","kanan","depan","belakang","atas"];
+    for(var j=0;j<views.length;j++){var v=m[views[j]];
+      if(!v||typeof v.img!=="string"||v.img.indexOf("data:image/")!==0)return false;
+      if(!Array.isArray(v.rect)||v.rect.length!==4)return false;
+      if(v.idmap&&(!v.idmap.panels||typeof v.idmap.panels!=="object"))return false;}}
+  return d.registry.every(function(e){return e&&Array.isArray(e.match)&&typeof e.hint==="string";});
+}
+function applyOnlineModels(d){
+  if(!validOnlineModels(d)||d.version<=ONLINE_MODELS_VERSION)return false;
+  Object.keys(d.pack).forEach(function(k){IMG_TEMPLATES[k]=d.pack[k];});
+  MODEL_REGISTRY=d.registry;ONLINE_MODELS_VERSION=d.version;
+  IMG_CACHE={};MASK_CACHE={};
+  if(typeof state!=="undefined")render();
+  return true;
+}
+function modelsDb(){
+  return new Promise(function(res,rej){
+    if(typeof indexedDB==="undefined")return rej(new Error("no idb"));
+    var r=indexedDB.open("bengkel-models",1);
+    r.onupgradeneeded=function(){r.result.createObjectStore("pack");};
+    r.onsuccess=function(){res(r.result);};r.onerror=function(){rej(r.error);};
+  });
+}
+function loadCachedModels(){
+  return modelsDb().then(function(db){return new Promise(function(res){
+    var q=db.transaction("pack").objectStore("pack").get("current");
+    q.onsuccess=function(){res(q.result||null);};q.onerror=function(){res(null);};
+  });}).catch(function(){return null;});
+}
+function saveCachedModels(d){
+  return modelsDb().then(function(db){return new Promise(function(res){
+    var tx=db.transaction("pack","readwrite");
+    tx.objectStore("pack").put(d,"current");
+    tx.oncomplete=function(){res(true);};tx.onerror=function(){res(false);};
+  });}).catch(function(){return false;});
+}
+loadCachedModels().then(function(cached){
+  if(cached)applyOnlineModels(cached);
+  if(typeof fetch==="undefined")return;
+  return fetch(ONLINE_MODELS_URL,{cache:"no-store"}).then(function(r){
+    if(!r.ok)throw new Error("http "+r.status);return r.json();
+  }).then(function(d){
+    if(applyOnlineModels(d))return saveCachedModels(d);
+  });
+}).catch(function(){/* offline: model bawaan/cache tetap dipakai */});
 render();
 </script>
 </body>
