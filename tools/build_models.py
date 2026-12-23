@@ -37,11 +37,12 @@ PANEL_NAMES = {1: "Bumper depan", 2: "Kap mesin", 3: "Fender depan kiri", 4: "Fe
                8: "Pintu belakang kanan", 9: "Quarter belakang kiri", 10: "Quarter belakang kanan",
                11: "Atap", 12: "Pintu bagasi", 13: "Bumper belakang", 14: "Spion kiri",
                15: "Spion kanan", 16: "Listplang kiri", 17: "Listplang kanan",
-               18: "Tiang kaca kiri", 19: "Tiang kaca kanan", 20: "Pilar belakang kiri", 21: "Pilar belakang kanan"}
+               18: "Tiang kaca kiri", 19: "Tiang kaca kanan", 20: "Pilar belakang kiri", 21: "Pilar belakang kanan",
+               22: "Tiang tengah kiri", 23: "Tiang tengah kanan"}
 # pasangan kiri <-> kanan (dipakai untuk cermin)
-PAIR = {3: 4, 4: 3, 5: 6, 6: 5, 7: 8, 8: 7, 9: 10, 10: 9, 14: 15, 15: 14, 16: 17, 17: 16, 18: 19, 19: 18, 20: 21, 21: 20}
+PAIR = {3: 4, 4: 3, 5: 6, 6: 5, 7: 8, 8: 7, 9: 10, 10: 9, 14: 15, 15: 14, 16: 17, 17: 16, 18: 19, 19: 18, 20: 21, 21: 20, 22: 23, 23: 22}
 # panel yang lazim terlihat di tiap tampilan (hanya untuk peringatan, bukan error)
-TYPICAL = {"kiri": {1, 2, 3, 5, 7, 9, 11, 12, 13, 14, 16}, "kanan": {1, 2, 4, 6, 8, 10, 11, 12, 13, 15, 17},
+TYPICAL = {"kiri": {1, 2, 3, 5, 7, 9, 11, 12, 13, 14, 16, 22}, "kanan": {1, 2, 4, 6, 8, 10, 11, 12, 13, 15, 17, 23},
            "depan": {1, 2, 3, 4, 11, 14, 15}, "belakang": {9, 10, 11, 12, 13, 14, 15},
            "atas": set(range(1, 16))}
 
@@ -196,6 +197,65 @@ def expand_symmetric(spec):
     return out
 
 
+def assign_b_pillar(lab, bg, owner, panel_labels, excl_labels, view, spec, notes, what):
+    """Tiang tengah (pilar B) jadi panel sendiri 22/23.
+
+    Di gambar garis, tiang tengah adalah strip sempit tegak di antara kaca pintu
+    depan dan belakang, dari atap sampai garis kaca (beltline). Selama ini strip
+    itu ikut exclude (kaca) atau ikut pintu, jadi tidak bisa dipilih/diarsir.
+    Deteksi: wilayah sempit tegak di dekat tepi dalam pintu depan, di antara
+    pintu depan dan belakang. Mobil satu kabin (tanpa pintu belakang) dilewati.
+    Titik eksplisit panel 22/23 di model.json menang; matikan dengan
+    "no_b_pillar": true pada tampilan bila deteksi salah untuk model itu."""
+    if view not in ("kiri", "kanan") or spec.get("no_b_pillar"):
+        return
+    front, rear, bnum = (5, 7, 22) if view == "kiri" else (6, 8, 23)
+    if front not in panel_labels or rear not in panel_labels or bnum in panel_labels:
+        return
+    h, w = lab.shape
+    fm = np.isin(lab, list(panel_labels[front]))
+    fys, fxs = np.nonzero(fm)
+    if len(fxs) == 0:
+        return
+    edge = (fxs.max() if view == "kiri" else fxs.min()) / w * 100.0
+    found = []
+    for l in np.unique(lab):
+        l = int(l)
+        if l == 0 or l in bg:
+            continue
+        own = owner.get(l)
+        if own not in (None, front, rear) and l not in excl_labels:
+            continue
+        m = lab == l
+        area = int(m.sum())
+        if area < 350:
+            continue
+        ys, xs = np.nonzero(m)
+        x0, x1 = xs.min() / w * 100.0, xs.max() / w * 100.0
+        y0, y1 = ys.min() / h * 100.0, ys.max() / h * 100.0
+        wid, hei = x1 - x0, y1 - y0
+        if wid > 4.6 or hei < 8.5 or hei < wid * 2.2:
+            continue
+        if y0 > 32 or not (28 <= y1 <= 46):
+            continue
+        if abs((x0 + x1) / 2.0 - edge) > 5.0:
+            continue
+        found.append(l)
+    if not found:
+        notes.append("PERINGATAN %s: tiang tengah (panel %d) tidak ketemu; "
+                     "cek gambar garis / tambah titik panel %d manual" % (what, bnum, bnum))
+        return
+    for l in found:
+        own = owner.get(l)
+        if own in panel_labels:
+            panel_labels[own].discard(l)
+        excl_labels.discard(l)
+        owner[l] = bnum
+        panel_labels.setdefault(bnum, set()).add(l)
+    notes.append("INFO %s: tiang tengah panel %d dari %d wilayah" % (what, bnum, len(found)))
+
+
+
 def build_art_view(model_dir, mid, view, spec, notes):
     what = "%s/%s" % (mid, view)
     art_name = spec.get("art")
@@ -221,7 +281,7 @@ def build_art_view(model_dir, mid, view, spec, notes):
     for n_s, pts in sorted((spec.get("panels") or {}).items(), key=lambda kv: int(kv[0])):
         n = int(n_s)
         if n not in PANEL_NAMES:
-            raise BuildError("%s: nomor panel %s tidak dikenal (harus 1-21)" % (what, n_s))
+            raise BuildError("%s: nomor panel %s tidak dikenal (harus 1-23)" % (what, n_s))
         if not pts:
             raise BuildError("%s: panel %d tidak punya titik" % (what, n))
         for p in pts:
@@ -252,14 +312,25 @@ def build_art_view(model_dir, mid, view, spec, notes):
                              "kaca/lampu/gril/roda." % (what, p[0], p[1], owner[l]))
         excl_labels.add(l)
 
+    assign_b_pillar(lab, bg, owner, panel_labels, excl_labels, view, spec, notes, what)
+
     # --- gambar ID map & exclude
     idimg = np.zeros((h, w, 3), np.uint8)
+    for n in sorted(panel_labels):
+        idimg[np.isin(lab, list(panel_labels[n]))] = panel_rgb(n)
+    exmask = np.isin(lab, list(excl_labels)) if excl_labels else np.zeros((h, w), bool)
+    idimg, exmask = strip_wheel_arch(idimg, exmask, ink, view, notes, what)
     panels_meta = {}
     for n in sorted(panel_labels):
-        m = np.isin(lab, list(panel_labels[n]))
         rgb = panel_rgb(n)
-        idimg[m] = rgb
+        m = (idimg == np.array(rgb)).all(axis=2)
         x, y, r = pole(m)
+        if n in (22, 23):
+            # titik nomor tiang tengah di tengah strip, bukan di kaki strip
+            ys, xs = np.nonzero(m)
+            x = int(round(xs.mean())); y = int(round((ys.min() + ys.max()) / 2.0))
+            if not m[y, x]:
+                x, y, r = pole(m)
         area = int(m.sum())
         if area < 40:
             notes.append("PERINGATAN %s: panel %d sangat kecil (%d px), cek titiknya." % (what, n, area))
@@ -269,7 +340,6 @@ def build_art_view(model_dir, mid, view, spec, notes):
     if len(set(tuple(v["rgb"]) for v in panels_meta.values())) != len(panels_meta):
         raise BuildError("%s: warna ID panel bentrok (bug alat)" % what)
 
-    exmask = np.isin(lab, list(excl_labels)) if excl_labels else np.zeros((h, w), bool)
     ex = np.zeros((h, w, 4), np.uint8)
     ex[exmask] = (255, 255, 255, 255)
     line = np.zeros((h, w, 4), np.uint8)
@@ -367,6 +437,95 @@ def normalize_idmap(idimg, ink, exmask, notes=None, what=""):
     return out
 
 
+def strip_wheel_arch(idimg, exmask, ink, view, notes=None, what=""):
+    """Buang warna panel di zona spakbor (antara ban dan garis lengkung roda) tampilan samping.
+
+    Di banyak gambar, pita kosong di dalam lengkung roda ikut terwarnai panel
+    fender/quarter sehingga ikut terarsir cat full/poles, padahal itu bukan
+    panel cat. Deteksi roda dari komponen exclude besar di bawah, lalu scan
+    radial: segmen panel di antara garis luar ban dan garis lengkung berikutnya
+    dipindah ke exclude. Fender di luar garis lengkung tidak disentuh; bila
+    lengkungnya sudah putih/exclude (atau tidak ada pita kosong), tidak berubah.
+    Komponen panel kecil yang bocor ke dalam roda juga dibuang."""
+    if view not in ("kiri", "kanan"):
+        return idimg, exmask
+    h, w = ink.shape
+    panel = idimg.any(axis=2)
+    if not panel.any() or not exmask.any():
+        return idimg, exmask
+    lab, n = ndi.label(exmask)
+    wheels = []
+    for i in range(1, n + 1):
+        m = lab == i
+        a = int(m.sum())
+        if a < 0.003 * h * w:
+            continue
+        ys, xs = np.nonzero(m)
+        bw, bh = xs.max() - xs.min() + 1, ys.max() - ys.min() + 1
+        cx, cy = float(xs.mean()), float(ys.mean())
+        if cy < 0.62 * h or ys.max() < 0.8 * h or bw < 0.05 * w or not (0.55 < bw / bh < 1.8):
+            continue
+        wheels.append((cx, cy, bw / 2.0, bh / 2.0, a))
+    wheels.sort(key=lambda t: -t[4])
+    keep = []
+    for t in wheels:
+        if all(abs(t[0] - k[0]) > 0.5 * t[2] for k in keep):
+            keep.append(t)
+    keep = keep[:4]
+    if not keep:
+        return idimg, exmask
+    removed = np.zeros((h, w), bool)
+    for cx, cy, rx, ry, _a in keep:
+        R = (rx + ry) / 2.0
+        for deg in np.arange(-175, -4, 0.5):
+            th = np.radians(deg)
+            dx, dy = np.cos(th), np.sin(th)
+            rs = np.arange(0.35 * R, 1.9 * R, 0.5)
+            xs = np.clip(np.round(cx + dx * rs).astype(int), 0, w - 1)
+            ys = np.clip(np.round(cy + dy * rs).astype(int), 0, h - 1)
+            cls = np.zeros(len(rs), int)          # 0 kosong, 1 garis, 2 exclude, 3 panel
+            cls[exmask[ys, xs]] = 2
+            cls[panel[ys, xs]] = 3
+            cls[ink[ys, xs]] = 1
+            segs, s = [], 0
+            for j in range(1, len(rs) + 1):
+                if j == len(rs) or cls[j] != cls[s]:
+                    segs.append((int(cls[s]), s, j - 1)); s = j
+            for idx, (c, s, e) in enumerate(segs):
+                # garis luar ban: segmen garis di sekitar R, sebelumnya exclude/kosong
+                if c == 1 and 0.8 * R < rs[s] < 1.25 * R and idx > 0 and segs[idx - 1][0] in (2, 0):
+                    if idx + 2 < len(segs):
+                        c2, s2, e2 = segs[idx + 1]
+                        c3, s3, _e3 = segs[idx + 2]
+                        if c2 == 3 and c3 == 1 and rs[e2] - rs[s2] <= 0.5 * R and rs[s3] < 1.75 * R:
+                            removed[ys[s2:e2 + 1], xs[s2:e2 + 1]] = True
+                    break
+    removed &= panel & ~ink
+    if removed.any():
+        removed = ndi.binary_dilation(removed, iterations=2) & panel & ~ink
+    # serpihan panel kecil di dalam roda / annulus lengkung yang menempel exclude
+    lab3, _n3 = ndi.label(panel & ~ink)
+    yy, xx = np.mgrid[0:h, 0:w]
+    for cx, cy, rx, ry, _a in keep:
+        R = (rx + ry) / 2.0
+        ann = (((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 < 2.1) & (yy < cy + 0.3 * R)
+        for i in np.unique(lab3[ann & panel]):
+            if i == 0:
+                continue
+            m = lab3 == i
+            area = int(m.sum())
+            if area < 600 and int((m & ann).sum()) > 0.7 * area and ndi.binary_dilation(m, iterations=2)[exmask].any():
+                removed |= m
+    removed &= panel & ~ink
+    if not removed.any():
+        return idimg, exmask
+    out = idimg.copy()
+    out[removed] = 0
+    if notes is not None:
+        notes.append("INFO %s: spakbor dibersihkan (%d px panel di antara ban dan lengkung roda -> exclude)"
+                     % (what, int(removed.sum())))
+    return out, exmask | removed
+
 def build_prebuilt_view(model_dir, mid, view, spec, notes=None):
     what = "%s/%s" % (mid, view)
     f = spec.get("files") or {}
@@ -397,7 +556,19 @@ def build_prebuilt_view(model_dir, mid, view, spec, notes=None):
     inkarr = np.array(Image.open(os.path.join(model_dir, f["line"])).convert("RGBA"))[..., 3] >= 128
     if inkarr.shape == idimg.shape[:2] and not spec.get("raw_idmap"):
         fixed = normalize_idmap(idimg, inkarr, exa, notes, what)
+        fixed, exa2 = strip_wheel_arch(fixed, exa, inkarr, view, notes, what)
         out["id"] = data_uri(Image.fromarray(fixed, "RGB"), "RGB")
+        if exa2 is not exa:
+            eximg = np.zeros((h, w, 4), np.uint8)
+            eximg[exa2] = (255, 255, 255, 255)
+            out["exclude"] = data_uri(Image.fromarray(eximg, "RGBA"), "RGBA")
+            for n, m in panels.items():
+                region = (fixed == np.array(m["rgb"])).all(axis=2)
+                cx = min(w - 1, max(0, int(m["c"][0] / 100.0 * w)))
+                cy = min(h - 1, max(0, int(m["c"][1] / 100.0 * h)))
+                if region.any() and (not region[cy, cx] or exa2[cy, cx]):
+                    x, y, _ = pole(region & ~exa2)
+                    m["c"] = [float(round(100.0 * (x + 0.5) / w, 1)), float(round(100.0 * (y + 0.5) / h, 1))]
     if spec.get("trim"):
         out["trim"] = spec["trim"]
     return {"rect": spec["rect"], "idmap": out}

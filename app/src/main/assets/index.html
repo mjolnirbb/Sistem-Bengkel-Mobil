@@ -90,7 +90,7 @@ h2{font-size:18px;margin:4px 0 8px}
 <script>
 "use strict";
 /*PURE_START*/
-var PANELS={1:"Bumper depan",2:"Kap mesin",3:"Fender depan kiri",4:"Fender depan kanan",5:"Pintu depan kiri",6:"Pintu depan kanan",7:"Pintu belakang kiri",8:"Pintu belakang kanan",9:"Quarter belakang kiri",10:"Quarter belakang kanan",11:"Atap",12:"Pintu bagasi",13:"Bumper belakang",14:"Spion kiri",15:"Spion kanan",16:"Listplang kiri",17:"Listplang kanan",18:"Tiang kaca kiri",19:"Tiang kaca kanan",20:"Pilar belakang kiri",21:"Pilar belakang kanan"};
+var PANELS={1:"Bumper depan",2:"Kap mesin",3:"Fender depan kiri",4:"Fender depan kanan",5:"Pintu depan kiri",6:"Pintu depan kanan",7:"Pintu belakang kiri",8:"Pintu belakang kanan",9:"Quarter belakang kiri",10:"Quarter belakang kanan",11:"Atap",12:"Pintu bagasi",13:"Bumper belakang",14:"Spion kiri",15:"Spion kanan",16:"Listplang kiri",17:"Listplang kanan",18:"Tiang kaca kiri",19:"Tiang kaca kanan",20:"Pilar belakang kiri",21:"Pilar belakang kanan",22:"Tiang tengah kiri",23:"Tiang tengah kanan"};
 var TYPE_LABEL={cat:"Cat Full",poles:"Poles",ngesol:"Ngesol",las:"Las",ketok:"Ketok"};
 var TYPE_SHORT={cat:"CAT FULL",poles:"POLES",ngesol:"NGESOL",las:"LAS",ketok:"KETOK"};
 /* Format daftar persis awal (foto cetakan + Receipt.tsx prototype):
@@ -168,7 +168,7 @@ function sortedWork(car){
   (car.panelJobs||[]).forEach(function(j){items.push({kind:"panel",panel:j.panel,type:j.type});});
   (car.points||[]).forEach(function(p,ti){items.push({kind:"point",panel:p.panel,type:p.type,point:p,u:uOf(p),_tap:ti});});
   /* urutan kerja depan -> belakang; nomor panel yang tidak ada di daftar ini ditaruh di akhir menurut nomornya */
-  var ORDER=[1,2,3,4,14,15,18,19,5,6,16,17,11,7,8,20,21,9,10,12,13],RANK={};
+  var ORDER=[1,2,3,4,14,15,18,19,5,6,22,23,16,17,11,7,8,20,21,9,10,12,13],RANK={};
   ORDER.forEach(function(n,i){RANK[n]=i;});
   function rk(n){return RANK[n]!==undefined?RANK[n]:100+n;}
   var VIEW_ORDER={kiri:0,kanan:1,depan:2,belakang:3,atas:4};

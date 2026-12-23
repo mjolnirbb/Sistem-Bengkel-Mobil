@@ -12,7 +12,7 @@ function t(name,cond,extra){if(cond){ok++;}else{fail++;console.log('GAGAL:',name
 
 // 1. deteksi model == perilaku lama (implementasi acuan di legacy_detect.js)
 const legacy=(()=>{const m={exports:{}};new Function('module',fs.readFileSync(path.join(__dirname,'legacy_detect.js'),'utf8'))(m);return m.exports;})();
-const names=['livina','grand livina','livina xv','nissan livina all new','xpander','xpander ultimate','mitsubishi xpander cross','veloz','avanza','avanza g','grand avanza','grand new avanza','avanza veloz','terios','daihatsu terios','rush','toyota rush trd','innova','kijang innova','innova reborn','innova zenix','zenix','kijang','agya','toyota agya gr sport','ayla','daihatsu ayla x','sigra','calya','toyota calya','brio','honda brio rs','granmax','gran max','daihatsu gran max pu','carry','suzuki carry pickup','mobilio','pajero sport','fortuner','civic','','   ','avanzaa','rushh','x-trail','AVANZA 2015','Avanza2015','innova 2.4 G'];
+const names=['livina','grand livina','livina xv','nissan livina all new','xpander','xpander ultimate','mitsubishi xpander cross','veloz','avanza','avanza g','grand avanza','grand new avanza','avanza veloz','terios','daihatsu terios','rush','toyota rush trd','innova','kijang innova','innova reborn','innova zenix','zenix','kijang','agya','toyota agya gr sport','ayla','daihatsu ayla x','sigra','calya','toyota calya','brio','honda brio rs','granmax','gran max','daihatsu gran max pu','carry','suzuki carry pickup','mobilio','pajero sport','fortuner','','   ','avanzaa','rushh','x-trail','AVANZA 2015','Avanza2015','innova 2.4 G'];
 const years=['','2003','2004','2008','2011','2012','2013','2014','2015','2017','2018','2019','2021','2022','2023','2024',"th 15","'16",'tahun 2020','1999'];
 let nCase=0;
 names.forEach(n=>years.forEach(y=>{
@@ -23,6 +23,15 @@ names.forEach(n=>years.forEach(y=>{
   t('detect "'+text+'"',JSON.stringify(pick(r))===JSON.stringify(exp),JSON.stringify(pick(r))+' != '+JSON.stringify(exp));
 }));
 console.log(nCase+' kasus deteksi dibandingkan dengan implementasi lama');
+
+// 1e. model baru kini dikenal (Civic, Vios, City, Altis, Stargazer, Creta, Xforce, Seltos, Sonet)
+[['Civic Turbo 2018','civic-2016'],['civic','civic-2016'],['Honda Civic 2020','civic-2016'],
+ ['Vios G 2019','vios-2013'],['City RS 2017','city-2014'],['Corolla Altis 2016','altis-2014'],
+ ['Stargazer 2023','stargazer'],['Hyundai Creta 2022','creta'],['Xforce 2024','xforce'],
+ ['Kia Seltos 2021','seltos'],['Sonet 2022','sonet'],['Kia Sonet','sonet']].forEach(([text,id])=>{
+  const r=M.detectModel(text);
+  t('detect "'+text+'" -> '+id,r.known&&r.imgId===id,JSON.stringify(r));
+});
 
 // 2. huruf titik stabil menurut urutan tap
 function pts(){return {mobil:'Agya 2023',panelJobs:[],points:[]};}
@@ -49,9 +58,10 @@ t('mode position = cara lama (titik bumper jadi A)',w[0].panel===1&&w[0].letter=
 M.setPointLetters('tap');
 
 car=pts();
-[21,5,18,11,2,20,1].forEach(n=>car.panelJobs.push({panel:n,type:'cat'}));
+[21,5,18,11,2,20,1,23,7,22].forEach(n=>car.panelJobs.push({panel:n,type:'cat'}));
 const order=M.sortedWork(car).map(i=>i.panel).join(',');
-t('urutan panel termasuk 18-21 depan->belakang',order==='1,2,18,5,11,20,21',order);
+t('urutan panel termasuk 18-23 depan->belakang',order==='1,2,18,5,22,23,11,7,20,21',order);
+t('nama tiang tengah 22/23',M.PANELS[22]==='Tiang tengah kiri'&&M.PANELS[23]==='Tiang tengah kanan',M.PANELS[22]+'/'+M.PANELS[23]);
 
 // 3. pemilih panel terhadap ID map Agya asli
 

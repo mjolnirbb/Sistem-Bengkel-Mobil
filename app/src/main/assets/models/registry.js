@@ -109,11 +109,28 @@ var MODEL_REGISTRY=[
     gens:[
       {id:"ertiga-2012",label:"Ertiga (2012-2017)",until:2017},
       {id:"ertiga-2018",label:"Ertiga baru (2018 ke atas)",until:9999}]},
+  {family:"vios",match:["vios"],hint:"Vios",fallbackGen:0,
+    gens:[
+      {id:"vios-2013",label:"Vios (2013-2022)",until:9999}]},
+  {family:"city",match:["city"],hint:"City",fallbackGen:0,
+    gens:[
+      {id:"city-2014",label:"City (2014-2019)",until:9999}]},
+  {family:"civic",match:["civic"],hint:"Civic",fallbackGen:0,
+    gens:[
+      {id:"civic-2016",label:"Civic (2016-2021)",until:9999}]},
+  {family:"altis",match:["altis",["corolla","altis"]],hint:"Corolla Altis",fallbackGen:0,
+    gens:[
+      {id:"altis-2014",label:"Corolla Altis (2014-2018)",until:9999}]},
 
   /* --- model tunggal --- */
   {alias:"rocky",match:["rocky"],family:"raize",hint:"Rocky",note:"Rocky (gambar Raize, bentuk sama)"},
   {family:"raize",match:["raize"],hint:"Raize",single:{id:"raize",label:"Raize / Rocky (2021 ke atas)"}},
   {family:"xl7",match:["xl7",["xl","7"]],hint:"XL7",single:{id:"xl7",label:"XL7 (2020 ke atas)"}},
+  {family:"stargazer",match:["stargazer"],hint:"Stargazer",single:{id:"stargazer",label:"Hyundai Stargazer (2022 ke atas)"}},
+  {family:"creta",match:["creta"],hint:"Creta",single:{id:"creta",label:"Hyundai Creta (2022 ke atas)"}},
+  {family:"xforce",match:["xforce",["x","force"]],hint:"Xforce",single:{id:"xforce",label:"Mitsubishi Xforce (2023 ke atas)"}},
+  {family:"seltos",match:["seltos"],hint:"Seltos",single:{id:"seltos",label:"Kia Seltos (2020 ke atas)"}},
+  {family:"sonet",match:["sonet"],hint:"Sonet",single:{id:"sonet",label:"Kia Sonet (2021 ke atas)"}},
   {family:"ignis",match:["ignis"],hint:"Ignis",single:{id:"ignis",label:"Ignis (2017 ke atas)"}},
   {family:"confero",match:["confero"],hint:"Confero",single:{id:"confero",label:"Confero (2017 ke atas)"}},
   {family:"almaz",match:["almaz"],hint:"Almaz",single:{id:"almaz",label:"Almaz (2019 ke atas)"}},

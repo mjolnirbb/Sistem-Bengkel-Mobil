@@ -120,5 +120,22 @@ with tempfile.TemporaryDirectory() as d:
     check("pemisah visible masuk layer garis", Image.open(io.BytesIO(base64.b64decode(
         e6["idmap"]["line"].split(",", 1)[1]))).convert("RGBA").getpixel((150, 100))[3] == 255)
 
+# ---- strip_wheel_arch: pita spakbor antara ban dan lengkung roda -> exclude, fender utuh
+H2, W2 = 300, 400
+yy, xx = np.mgrid[0:H2, 0:W2]
+dist = np.sqrt((xx - 120) ** 2 + (yy - 220) ** 2)
+ink2 = (np.abs(dist - 50) <= 2) | (np.abs(dist - 68) <= 2)
+ex2 = dist < 48
+idm2 = np.zeros((H2, W2, 3), np.uint8)
+idm2[(dist > 52) & (dist < 66)] = (200, 10, 10)     # pita spakbor ikut warna panel (salah)
+idm2[(yy < 140) & (dist > 70)] = (200, 10, 10)      # bodi fender di luar lengkung
+out2, exout2 = B.strip_wheel_arch(idm2, ex2, ink2, "kiri")
+band = (dist > 54) & (dist < 64) & (yy < 200)
+check("spakbor: pita antara ban dan lengkung dibuang dari panel", not (out2[band].any(axis=1)).any())
+check("spakbor: pita masuk exclude", exout2[band].all())
+check("spakbor: bodi fender di luar lengkung utuh", (out2[(yy < 130) & (dist > 75)] == (200, 10, 10)).all(axis=1).all())
+out3, _ = B.strip_wheel_arch(idm2, ex2, ink2, "depan")
+check("spakbor: tampilan depan tidak disentuh", (out3 == idm2).all())
+
 print("%d lulus, %d gagal" % (ok, fail))
 sys.exit(1 if fail else 0)

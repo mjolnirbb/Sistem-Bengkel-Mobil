@@ -66,6 +66,8 @@ tampak depan: fender kiri ada di sisi *kanan* gambar; tampak belakang: quarter k
 | | | 19 | Tiang kaca kanan |
 | | | 20 | Pilar belakang kiri |
 | | | 21 | Pilar belakang kanan |
+| | | 22 | Tiang tengah kiri |
+| | | 23 | Tiang tengah kanan |
 
 Panel lazim per tampilan: kiri `1 2 3 5 7 9 11 12 13 14 16`, kanan `1 2 4 6 8 10 11 12 13 15 17`,
 depan `1 2 3 4 11 14 15`, belakang `9 10 11 12 13 14 15`, atas `1-15`.
