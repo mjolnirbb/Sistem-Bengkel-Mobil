@@ -32,11 +32,11 @@ jobs:
           ALIAS: ${{ secrets.ALIAS }}
           KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          VERSION_CODE: ${{ github.run_number + 1 }}
-          VERSION_NAME: 1.0.${{ github.run_number + 1 }}
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 1.0.${{ github.run_number }}
         run: gradle assembleRelease
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk "Sistem-Bengkel-Mobil-v1.0.${{ github.run_number + 1 }}.apk"
+        run: cp app/build/outputs/apk/release/app-release.apk "Sistem-Bengkel-Mobil-v1.0.${{ github.run_number }}.apk"
       - name: Publish update to Cloudflare KV (opsional, bila secret Cloudflare ada)
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -44,18 +44,18 @@ jobs:
           CF_KV_NAMESPACE_ID: ${{ secrets.CF_KV_NAMESPACE_ID }}
         run: |
           if [ -z "$CF_API_TOKEN" ]; then echo "Secret Cloudflare belum ada, lewati publish update"; exit 0; fi
-          APK="Sistem-Bengkel-Mobil-v1.0.${{ github.run_number + 1 }}.apk"
+          APK="Sistem-Bengkel-Mobil-v1.0.${{ github.run_number }}.apk"
           base64 -w0 "$APK" > /tmp/app.apk.b64
           curl -sf -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$CF_KV_NAMESPACE_ID/values/app.apk.b64" \
             -H "Authorization: Bearer $CF_API_TOKEN" --data-binary @/tmp/app.apk.b64
           printf '{"versionCode":%s,"versionName":"1.0.%s","apkUrl":"https://bengkel-update.dani-ridwan0893.workers.dev/app.apk","notes":"Update Sistem Bengkel Mobil"}' \
-            "${{ github.run_number + 1 }}" "${{ github.run_number + 1 }}" > /tmp/version.json
+            "${{ github.run_number }}" "${{ github.run_number }}" > /tmp/version.json
           curl -sf -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$CF_KV_NAMESPACE_ID/values/version.json" \
             -H "Authorization: Bearer $CF_API_TOKEN" --data-binary @/tmp/version.json
       - name: Create GitHub Release (private)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number + 1 }}
-          name: "Sistem Bengkel Mobil v1.0.${{ github.run_number + 1 }}"
+          tag_name: v1.0.${{ github.run_number }}
+          name: "Sistem Bengkel Mobil v1.0.${{ github.run_number }}"
           body: "APK signed, signing key tetap. Update di aplikasi via bengkel-update worker."
-          files: Sistem-Bengkel-Mobil-v1.0.${{ github.run_number + 1 }}.apk
+          files: Sistem-Bengkel-Mobil-v1.0.${{ github.run_number }}.apk
