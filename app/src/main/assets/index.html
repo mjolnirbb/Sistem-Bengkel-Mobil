@@ -1875,6 +1875,11 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
   var xf=view==="atas"?topSideTransform(det,g):null;
   var scale=w/640,h=300*scale;
   ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+  /* Clip ke kotak tampak ini: gambar atas yang diputar hadap samping
+     membawa latar putih offscreen jauh keluar kotak (y -496..796),
+     tanpa clip ia menimpa tampak belakang + judul di atasnya di label
+     (bug 1.0.51, screenshot user). Badge tetap di dalam kotak. */
+  ctx.beginPath();ctx.rect(0,0,640,300);ctx.clip();
   ctx.lineJoin="round";ctx.lineCap="round";
   var panelType=panelState(car);
   function drawPanels(){
@@ -1953,7 +1958,10 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
          Render resolusi tetap 1280x600, downsample sekali ke label.
          Selections kosong: lineart bersih saja, loop arsiran dilewati. */
       var off=document.createElement("canvas");off.width=1280;off.height=600;
-      var ox=off.getContext("2d");ox.fillStyle="#fff";ox.fillRect(0,0,1280,600);
+      /* Latar transparan, bukan putih: offscreen ini diputar untuk
+         tampak atas, latar putihnya jadi lempengan yang menghapus
+         isi label lain. Label sendiri sudah putih. */
+      var ox=off.getContext("2d");
       ox.imageSmoothingEnabled=false;
       var anySel=g.panels.some(function(p){return (panelType[p.id]||[]).length;});
       if(anySel)g.panels.forEach(function(p){
