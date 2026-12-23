@@ -43,13 +43,14 @@ label{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12px 
 .statusBar button.on[data-st=dikerjakan]{background:var(--warn)}
 .statusBar button.on[data-st=selesai]{background:var(--ok)}
 .statusBar button.on[data-st=diambil]{background:#334155}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}
-.tabs button{padding:11px 2px;font-weight:700;background:#e8eef2;color:var(--mut);font-size:14px}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:8px 0}
+.tabs button{padding:10px 2px;font-weight:700;background:#e8eef2;color:var(--mut);font-size:14px}
 .tabs button.on{background:var(--ink);color:#fff}
-.modes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}
+.modes{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:8px 0}
 .modes button{padding:12px 2px;font-weight:800;background:#fff;border:2px solid var(--line);font-size:14px}
 .modes button.on{border-color:var(--acc);background:#ccfbf1;color:var(--acc2)}
-.diagram{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:4px}
+.card.diagramCard{padding:12px 8px}
+.diagram{background:#fff;border-top:1.5px solid var(--line);border-bottom:1.5px solid var(--line);padding:0;margin:0 -22px}
 .diagram svg{width:100%;height:auto;display:block;touch-action:manipulation}
 .hint{font-size:13px;color:var(--mut);margin:8px 2px}
 .workItem{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line)}
@@ -286,10 +287,12 @@ var SNAP_UNITS=8; /* jangkauan snap di ruang gambar 640x300 */
    Dengan begitu badge tidak menutupi tempat yang ditandai dan tidak saling bertumpuk.
    Layar dan cetak label memakai fungsi yang sama, jadi posisinya selalu identik.
    Hasil: [{kind,text,fs,x,y (badge),ax,ay (titik)}], urutan gambar: nomor panel dulu, huruf di atasnya. */
-function markerLayout(car,g,view,items){
+function markerLayout(car,g,view,items,bounds){
   var R=13,GAP=31,CLEAR=19;
-  function cx(v){return Math.max(15,Math.min(625,v));}
-  function cy(v){return Math.max(15,Math.min(285,v));}
+  var bx0=bounds?bounds[0]+15:15,bx1=bounds?bounds[0]+bounds[2]-15:625;
+  var by0=bounds?bounds[1]+15:15,by1=bounds?bounds[1]+bounds[3]-15:285;
+  function cx(v){return Math.max(bx0,Math.min(bx1,v));}
+  function cy(v){return Math.max(by0,Math.min(by1,v));}
   var ms=[],seen={};
   (items||sortedWork(car)).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
@@ -1405,11 +1408,30 @@ function panelState(car){ /* satu sumber kebenaran state panel murni:
      preview layar dan export cetak membaca ini, dihitung ulang tiap
      render dari data mobil aktif, tidak ada sisa sisi/mobil lain. */
   var m={};(car.panelJobs||[]).forEach(function(j){(m[j.panel]=m[j.panel]||[]).push(j.type);});return m;}
-function workedPanelMarkers(car,g,view){return markerSvg(markerLayout(car,g,view));}
+function workedPanelMarkers(car,g,view,bounds){return markerSvg(markerLayout(car,g,view,null,bounds));}
+/* Kotak isi gambar per model/tampak [x,y,w,h] ruang 640x300, urutan kiri,kanan,depan,belakang,atas. Buat crop layar tap saja. */
+var DIAGRAM_CROP={"agya":[[11,27,619,248],[11,27,619,248],[135,9,369,283],[147,8,346,284],[240,6,160,288]],"almaz":[[6,31,627,240],[6,31,627,240],[138,8,365,284],[151,8,338,284],[260,4,122,293]],"avanza-2012":[[4,18,632,263],[4,18,632,263],[134,4,371,292],[162,4,315,292],[236,4,168,293]],"avanza-2015":[[4,19,631,262],[5,19,630,262],[145,5,350,290],[161,5,319,290],[261,2,117,295]],"avanza-2019":[[6,10,628,279],[6,10,628,279],[157,13,328,275],[167,13,308,275],[224,4,191,292]],"avanza-2022":[[6,26,628,247],[6,26,628,247],[133,8,374,285],[148,7,345,287],[263,3,115,294]],"avanza-awal":[[4,15,632,270],[3,15,633,270],[160,4,322,293],[177,3,287,294],[258,2,124,296]],"baleno":[[8,33,625,235],[8,33,625,235],[115,9,412,282],[133,9,375,283],[256,4,129,292]],"brio":[[11,25,618,249],[11,25,618,249],[114,11,414,277],[152,12,337,276],[258,6,125,288]],"brv-2016":[[8,27,623,245],[8,27,623,245],[137,10,366,281],[172,7,296,286],[259,5,121,290]],"brv-2022":[[8,30,623,238],[8,30,623,238],[144,9,352,282],[161,10,319,281],[248,5,144,290]],"carry-pickup":[[13,9,614,282],[13,9,615,282],[161,9,319,282],[132,9,376,282],[260,5,119,289]],"confero":[[6,26,629,248],[6,26,629,249],[132,6,375,288],[138,6,364,288],[245,5,149,290]],"cortez":[[8,33,625,235],[8,33,625,235],[121,9,398,283],[155,8,331,283],[239,7,163,286]],"crv-2017":[[35,50,567,216],[33,48,577,219],[155,33,330,241],[180,41,280,226],[242,14,156,274]],"dmax-2021":[[19,44,604,213],[18,44,604,213],[149,10,341,280],[160,10,321,281],[264,8,112,283]],"ertiga-2012":[[4,22,632,255],[4,22,633,256],[130,4,379,292],[147,4,346,292],[233,4,175,292]],"ertiga-2018":[[9,22,622,254],[9,22,622,254],[150,6,340,289],[164,5,310,289],[259,6,122,289]],"fortuner-2016":[[46,57,547,210],[43,56,556,212],[189,58,255,210],[184,54,272,215],[246,13,147,274]],"granmax-pickup":[[6,20,628,261],[6,20,628,261],[171,5,297,290],[157,5,326,289],[267,3,107,294]],"hilux-2015":[[43,58,553,191],[39,56,563,194],[189,49,257,206],[197,50,246,201],[251,11,138,279]],"hrv-2015":[[45,45,546,212],[44,43,560,216],[179,42,282,217],[180,38,280,227],[274,42,93,216]],"hrv-2022":[[55,58,529,197],[57,58,528,197],[190,57,259,199],[196,55,248,201],[270,36,100,228]],"ignis":[[137,66,366,168],[137,66,366,168],[208,57,224,191],[224,59,192,182],[263,19,119,262]],"innova-awal":[[9,29,622,242],[9,29,622,242],[134,6,373,288],[152,6,335,289],[241,4,158,291]],"innova-reborn":[[8,31,623,240],[8,31,623,240],[157,9,327,282],[166,10,309,281],[234,5,174,289]],"innova-zenix":[[15,34,610,234],[15,33,611,234],[140,11,359,278],[163,12,315,277],[231,9,179,283]],"jazz-ge8":[[5,27,629,247],[6,27,629,247],[110,6,419,288],[145,7,350,287],[258,3,125,295]],"jazz-gk5":[[6,25,627,249],[6,25,627,249],[126,6,386,287],[152,6,335,287],[250,4,139,293]],"l300":[[22,10,596,281],[22,10,595,281],[176,7,289,287],[167,7,308,287],[256,5,128,290]],"livina-allnew":[[5,25,630,250],[5,25,630,250],[144,5,353,289],[160,6,322,288],[257,3,126,295]],"livina-grand-awal":[[5,31,630,238],[5,32,630,237],[126,6,389,288],[153,6,334,288],[263,3,114,295]],"livina-grand-facelift":[[6,30,627,241],[7,30,627,241],[155,8,330,284],[165,8,311,285],[245,4,149,293]],"mobilio":[[6,23,627,254],[6,23,627,254],[133,5,373,290],[155,5,330,290],[255,3,129,294]],"pajero-sport-2016":[[13,33,614,235],[13,33,614,235],[148,14,344,272],[165,13,310,273],[253,10,135,281]],"raize":[[50,43,540,221],[51,43,541,222],[180,43,281,222],[191,41,259,224],[232,20,176,260]],"rush-2018":[[8,26,625,249],[8,26,625,249],[135,9,370,283],[147,9,347,283],[264,4,112,292]],"rush-awal":[[9,19,623,261],[8,20,623,260],[143,9,353,282],[170,9,299,282],[241,7,158,286]],"sigra":[[8,26,623,247],[8,26,623,247],[136,9,367,281],[154,9,332,282],[241,8,158,285]],"sirion":[[18,30,604,239],[18,30,604,239],[136,11,369,278],[135,11,369,278],[250,8,141,284]],"traga":[[14,13,611,274],[14,13,611,274],[175,9,291,282],[168,9,305,283],[260,7,120,286]],"triton-2019":[[11,39,619,223],[11,39,619,223],[164,12,314,277],[164,12,313,278],[261,6,118,289]],"xl7":[[10,24,620,253],[10,24,620,253],[153,7,333,286],[172,7,296,285],[260,6,121,288]],"yaris-2014":[[121,69,398,162],[122,69,398,162],[201,66,238,173],[212,59,216,179],[264,39,112,225]],"yaris-2021":[[13,32,612,235],[14,32,612,235],[137,10,366,281],[154,9,331,281],[253,7,134,286]]};
 function svgDiagram(car,view,interactive){
   var det=detectModel(car.mobil),g=geomFor(view,det.template,det.family,det.imgId);
   var panelType=panelState(car);
-  var s='<svg viewBox="0 0 640 300" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">';
+  /* Layar tap digedein (user 2026-12-23): viewBox di-crop ke bodi mobil
+     + ruang badge, jadi tampak depan/belakang/atas yang bodinya sempit
+     tampil jauh lebih besar. Koordinat geometri tetap 640x300 dan tap
+     dibaca lewat getScreenCTM, jadi panel/titik tetap akurat. Cetak
+     label tidak memakai svgDiagram, tidak berubah. */
+  var vb=[0,0,640,300];
+  if(interactive){
+    var cr=(DIAGRAM_CROP[det.imgId]||[])[["kiri","kanan","depan","belakang","atas"].indexOf(view)];
+    if(cr){
+      var vx=Math.max(0,cr[0]-54),vy=Math.max(0,cr[1]-42);
+      vb=[vx,vy,Math.min(640,cr[0]+cr[2]+54)-vx,Math.min(300,cr[1]+cr[3]+42)-vy];
+    }else if(g.rect&&g.rect[2]<560){
+      var vx2=Math.max(0,g.rect[0]-54);
+      vb=[vx2,0,Math.min(640,g.rect[0]+g.rect[2]+54)-vx2,300];
+    }else if(!g.rect&&(view==="depan"||view==="belakang"))vb=[96,0,448,300];
+    else if(!g.rect&&view==="atas")vb=[128,0,384,300];
+  }
+  var s='<svg viewBox="'+vb.join(" ")+'" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">';
   /* Sistem arsiran persis prototipe awal (CarDiagram.tsx): di layar
      panel cat full di-fill solid #f97316, poles #38bdf8, fill-opacity
      0.88; panel digambar dulu, garis/dekor mobil di atasnya. Arsiran
@@ -1429,7 +1451,7 @@ function svgDiagram(car,view,interactive){
     detailsBody='<image href="'+g.idmap.line+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
     body=panelsBody+detailsBody;
     s+=body;
-    s+=workedPanelMarkers(car,g,view);
+    s+=workedPanelMarkers(car,g,view,interactive?vb:null);
     s+="</svg>";
     return s;
   }
@@ -1475,7 +1497,7 @@ function svgDiagram(car,view,interactive){
   s+=g.mirror?'<g transform="translate(640 0) scale(-1 1)">'+body+'</g>':body;
   /* angka otomatis semua panel di diagram dihilangkan; nomor panel
      yang sudah ditap tetap muncul, nomor juga tetap di daftar. */
-  s+=workedPanelMarkers(car,g,view);
+  s+=workedPanelMarkers(car,g,view,interactive?vb:null);
   /* huruf titik persis di titik tap */
   s+="</svg>";
   return s;
@@ -1625,8 +1647,8 @@ function renderDetail(){
     '<div class="statusBar">'+Object.keys(STATUS).map(function(st){
       return '<button data-st="'+st+'" class="'+(c.status===st?"on":"")+'">'+STATUS[st]+'</button>';}).join("")+'</div>'+
     '<div class="card"><h2>Data Mobil</h2>'+
-    '<div class="grid2">'+field("plat","Plat Nomor *",c.plat,"B 1234 ABC")+field("warna","Warna",c.warna,"Putih")+'</div>'+
-    field("mobil","Jenis Mobil (tulis bebas, pakai tahun)",c.mobil,"Livina XV 2019")+
+    '<div class="grid2">'+field("plat","Plat Nomor *",c.plat,"")+field("warna","Warna",c.warna,"")+'</div>'+
+    field("mobil","Jenis Mobil (tulis bebas, pakai tahun)",c.mobil,"")+
     (c.mobil?'<div class="genBox'+(det.needYear||!det.known?" warn":"")+'">Gambar: '+esc(det.display)+
       (det.needYear?'<br>Tambahkan tahun biar gambarnya pas, mis. "'+esc(c.mobil)+' 2019".':"")+
       (!det.known?'<br>Model belum dikenal, pakai gambar umum. Model yang ada: '+esc(modelHelpText())+'.':"")+'</div>':"")+
@@ -1641,7 +1663,7 @@ function renderDetail(){
     '<div class="mut" id="sisaBox">'+(c.estimasi?'Sisa: <b>Rp'+Math.max(0,(Number(c.estimasi)||0)-(Number(c.dp)||0)).toLocaleString("id-ID")+'</b>':"")+'</div>'+
     '<label>Catatan Bebas</label><textarea id="f_catatan" rows="2" placeholder="Keluhan / pesan pemilik...">'+esc(c.catatan)+'</textarea></div>'+
 
-    '<div class="card"><h2>Cat / Body</h2>'+
+    '<div class="card diagramCard"><h2>Cat / Body</h2>'+
     '<div class="modes">'+MODES.map(function(m){
       return '<button data-mode="'+m[0]+'" class="'+(state.mode===m[0]?"on":"")+'">'+m[1]+'</button>';}).join("")+'</div>'+
     '<div class="hint">'+MODE_HINT[state.mode]+'</div>'+
