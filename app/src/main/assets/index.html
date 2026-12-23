@@ -293,20 +293,20 @@ function markerLayout(car,g,view,items,bounds,scale){
      ukuran badge diskala mengikuti lebar crop (scale=lebarCrop/640).
      Label cetak scale=1, semua tampak lebar sama. */
   var sc=scale||1,R=13*sc,GAP=31*sc,CLEAR=19*sc;
-  var bx0=bounds?bounds[0]+15*sc:15,bx1=bounds?bounds[0]+bounds[2]-15*sc:625;
-  var by0=bounds?bounds[1]+15*sc:15,by1=bounds?bounds[1]+bounds[3]-15*sc:285;
+  var bx0=bounds?bounds[0]+18*sc:18,bx1=bounds?bounds[0]+bounds[2]-18*sc:622;
+  var by0=bounds?bounds[1]+18*sc:18,by1=bounds?bounds[1]+bounds[3]-18*sc:282;
   function cx(v){return Math.max(bx0,Math.min(bx1,v));}
   function cy(v){return Math.max(by0,Math.min(by1,v));}
   var ms=[],seen={};
   (items||sortedWork(car)).forEach(function(it){
     if(it.kind!=="point"||it.point.view!==view)return;
-    ms.push({kind:"point",ax:Math.max(0,Math.min(640,it.point.x)),ay:Math.max(0,Math.min(300,it.point.y)),text:it.letter,fs:(it.letter.length>1?12:15)*sc,sc:sc});
+    ms.push({kind:"point",ax:Math.max(0,Math.min(640,it.point.x)),ay:Math.max(0,Math.min(300,it.point.y)),text:it.letter,fs:(it.letter.length>1?12:15)*sc,sc:sc,r:(it.letter.length>1?16:13)*sc});
   });
   (car.panelJobs||[]).forEach(function(j){
     if(seen[j.panel])return;seen[j.panel]=1;
     var p=null;g.panels.forEach(function(q){if(q.id===j.panel)p=q;});
     if(!p)return;
-    ms.push({kind:"panel",id:j.panel,ax:g.mirror?640-p.lx:p.lx,ay:p.ly,text:String(j.panel),fs:(j.panel>9?12:15)*sc,sc:sc});
+    ms.push({kind:"panel",id:j.panel,ax:g.mirror?640-p.lx:p.lx,ay:p.ly,text:String(j.panel),fs:(j.panel>9?12:15)*sc,sc:sc,r:(j.panel>9?16:13)*sc});
   });
   function segCross(a,b,c,d){
     function o(p,q,r){return (q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);}
@@ -330,18 +330,18 @@ function markerLayout(car,g,view,items,bounds,scale){
     cands.sort(function(a,b){return a.cost-b.cost;});
     function ok(c,level){
       var i,q;
-      if(Math.hypot(c.x-m.ax,c.y-m.ay)<R+8*sc)return false;
+      if(Math.hypot(c.x-m.ax,c.y-m.ay)<m.r+8*sc)return false;
       for(i=0;i<placed.length;i++){q=placed[i];
-        if(Math.hypot(c.x-q.x,c.y-q.y)<(level>=2?2*R+1:GAP))return false;
-        if(Math.hypot(c.x-q.ax,c.y-q.ay)<CLEAR)return false;
+        if(Math.hypot(c.x-q.x,c.y-q.y)<(level>=2?m.r+q.r+1:Math.max(GAP,m.r+q.r+3*sc)))return false;
+        if(Math.hypot(c.x-q.ax,c.y-q.ay)<m.r+6*sc)return false;
         if(level<1){
           if(segCross({x:m.ax,y:m.ay},c,{x:q.ax,y:q.ay},{x:q.x,y:q.y}))return false;
-          if(segDist({x:q.x,y:q.y},{x:m.ax,y:m.ay},c)<R+2*sc)return false;
-          if(segDist(c,{x:q.ax,y:q.ay},{x:q.x,y:q.y})<R+2*sc)return false;
+          if(segDist({x:q.x,y:q.y},{x:m.ax,y:m.ay},c)<q.r+2*sc)return false;
+          if(segDist(c,{x:q.ax,y:q.ay},{x:q.x,y:q.y})<m.r+2*sc)return false;
         }
       }
       /* badge ini juga tidak boleh menutupi titik penanda lain yang belum ditempatkan */
-      for(i=0;i<ms.length;i++){if(ms[i]!==m&&placed.indexOf(ms[i])<0&&Math.hypot(c.x-ms[i].ax,c.y-ms[i].ay)<CLEAR)return false;}
+      for(i=0;i<ms.length;i++){if(ms[i]!==m&&placed.indexOf(ms[i])<0&&Math.hypot(c.x-ms[i].ax,c.y-ms[i].ay)<m.r+6*sc)return false;}
       return true;
     }
     var pick=null,lv;
@@ -354,7 +354,7 @@ function markerLayout(car,g,view,items,bounds,scale){
 }
 function markerLead(m){ /* ujung garis di tepi badge, bukan di tengahnya */
   var dx=m.x-m.ax,dy=m.y-m.ay,l=Math.hypot(dx,dy)||1;
-  return{x:m.x-dx/l*13*(m.sc||1),y:m.y-dy/l*13*(m.sc||1)};
+  var rr=m.r||13*(m.sc||1);return{x:m.x-dx/l*rr,y:m.y-dy/l*rr};
 }
 function markerSvg(list){
   var s="";
@@ -363,7 +363,7 @@ function markerSvg(list){
     s+='<line x1="'+m.ax+'" y1="'+m.ay+'" x2="'+e.x.toFixed(1)+'" y2="'+e.y.toFixed(1)+'" stroke="#fff" stroke-width="'+(4*sc)+'" stroke-linecap="round" pointer-events="none"/>'+
       '<line x1="'+m.ax+'" y1="'+m.ay+'" x2="'+e.x.toFixed(1)+'" y2="'+e.y.toFixed(1)+'" stroke="'+col+'" stroke-width="'+(1.8*sc)+'" stroke-linecap="round" pointer-events="none"/>'+
       '<circle cx="'+m.ax+'" cy="'+m.ay+'" r="'+(4*sc)+'" fill="'+col+'" stroke="#fff" stroke-width="'+(1.6*sc)+'" pointer-events="none"/>'+
-      '<circle cx="'+m.x+'" cy="'+m.y+'" r="'+(13*sc)+'" fill="#fff" stroke="#111" stroke-width="'+(2.5*sc)+'" pointer-events="none"/>'+
+      '<circle cx="'+m.x+'" cy="'+m.y+'" r="'+(m.r||13*sc)+'" fill="#fff" stroke="#111" stroke-width="'+(2.5*sc)+'" pointer-events="none"/>'+
       '<text x="'+m.x+'" y="'+(m.y+5*sc)+'" text-anchor="middle" font-size="'+m.fs+'" font-weight="800" font-family="ui-monospace,monospace" fill="#111" pointer-events="none">'+m.text+'</text>';
   });
   return s;
@@ -379,7 +379,7 @@ function markerCanvas(ctx,list){
   });
   ctx.textAlign="center";ctx.textBaseline="middle";
   list.forEach(function(m){
-    ctx.beginPath();ctx.arc(m.x,m.y,13,0,7);
+    ctx.beginPath();ctx.arc(m.x,m.y,m.r||13,0,7);
     ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle="#111";ctx.lineWidth=2.5;ctx.stroke();
     ctx.fillStyle="#111";ctx.font="800 "+m.fs+"px ui-monospace,monospace";
     ctx.fillText(m.text,m.x,m.y+1);
