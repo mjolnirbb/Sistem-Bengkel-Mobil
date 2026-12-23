@@ -60,6 +60,11 @@ label{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12px 
 .mesinChips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .mesinChips button{background:#fff;border:1.5px solid var(--line);padding:10px 13px;border-radius:999px;font-weight:600}
 .mesinChips button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.suggestWrap{position:relative}
+.suggestBox{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1.5px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.18);overflow:hidden;margin-top:4px}
+.suggestBox button{display:block;width:100%;text-align:left;background:#fff;padding:13px 14px;font-weight:700;border-radius:0;border-bottom:1px solid var(--line)}
+.suggestBox button:last-child{border-bottom:0}
+.suggestBox button:active{background:#ccfbf1}
 .genBox{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:10px 12px;margin-top:10px;font-weight:700;color:#065f46}
 .genBox.warn{background:#fffbeb;border-color:#fde68a;color:#92400e}
 #toast{position:fixed;left:16px;right:16px;bottom:96px;max-width:688px;margin:0 auto;background:#17202a;color:#fff;padding:14px 16px;border-radius:14px;font-weight:600;z-index:60;display:none;box-shadow:0 8px 24px rgba(0,0,0,.3);text-align:center}
@@ -114,6 +119,40 @@ function modelHelpText(){
   (typeof MODEL_REGISTRY!=="undefined"?MODEL_REGISTRY:[]).forEach(function(e){
     if(e.hint&&!seen[e.hint]){seen[e.hint]=1;out.push(e.hint);}});
   return out.join(", ");
+}
+/* Suggestion Jenis Mobil dari registry + alias + merek.
+   Ketik "ford" -> Ford Ranger/Everest; ketik sebagian nama juga cocok.
+   Tahun diabaikan saat mencari, tetap dipertahankan saat suggestion ditap. */
+var MODEL_BRANDS={ford:["ranger","everest"],toyota:["avanza","innova","fortuner","rush","agya","calya","veloz","alphard","vellfire","voxy","camry","kijang","yaris","vios","altis","raize","corolla"],daihatsu:["xenia","terios","ayla","sigra","granmax","rocky","sirion","luxio"],honda:["brio","jazz","hrv","brv","crv","mobilio","civic","city","accord"],suzuki:["ertiga","xl7","ignis","baleno","carry","apv","karimun","swift"],mitsubishi:["xpander","pajero","triton","outlander","xforce","l300"],nissan:["livina","serena","xtrail","navara"],isuzu:["panther","traga","dmax"],wuling:["confero","almaz","cortez","airev","binguo"],hyundai:["stargazer","creta"],kia:["seltos","sonet"],mazda:["cx5","cx3"],byd:["atto","dolphin"]};
+function modelSuggestions(text){
+  var q=String(text||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+  var toks=q.split(" ").filter(function(t){return t&&!/^(19|20)\d\d$/.test(t);});
+  if(!toks.length||toks.join("").length<2)return[];
+  var seen={},out=[];
+  (typeof MODEL_REGISTRY!=="undefined"?MODEL_REGISTRY:[]).forEach(function(e){
+    if(!e.hint||seen[e.hint])return;seen[e.hint]=1;
+    var flat=[];(e.match||[]).forEach(function(k){if(Array.isArray(k))flat=flat.concat(k);else flat.push(k);});
+    var label=e.single?e.single.label:(e.gens?e.gens.map(function(g){return g.label;}).join(" "):"");
+    var brands=Object.keys(MODEL_BRANDS).filter(function(b){
+      return MODEL_BRANDS[b].some(function(f){return flat.indexOf(f)>=0;});});
+    var hay=(e.hint+" "+flat.join(" ")+" "+label+" "+brands.join(" ")).toLowerCase().replace(/[^a-z0-9]+/g," ");
+    var words=hay.split(" ").filter(Boolean);
+    var score=0,ok=true;
+    toks.forEach(function(t){
+      var best=0;
+      words.forEach(function(w){
+        if(w===t)best=Math.max(best,3);
+        else if(w.indexOf(t)===0)best=Math.max(best,2);
+        else if(t.length>=4&&w.indexOf(t)>=0)best=Math.max(best,1);
+      });
+      if(!best)ok=false;else score+=best;
+    });
+    if(!ok)return;
+    if(e.hint.toLowerCase()===toks.join(" "))return; /* sudah persis nama modelnya */
+    out.push({hint:e.hint,score:score});
+  });
+  out.sort(function(a,b){return b.score-a.score||a.hint.localeCompare(b.hint);});
+  return out.slice(0,6).map(function(o){return o.hint;});
 }
 function detectModel(text){
   var t=" "+String(text||"").toLowerCase().replace(/[^a-z0-9]+/g," ")+" ";
@@ -1266,7 +1305,7 @@ if(typeof module!=="undefined"&&module.exports){
   module.exports={detectModel:detectModel,sortedWork:sortedWork,workedPanels:workedPanels,
     geomFor:geomFor,PANELS:PANELS,letterFor:letterFor,centroid:centroid,workLine:workLine,
     detectCarTemplateProto:detectCarTemplateProto,templateShapes:templateShapes,
-    pickPanelFromIdData:pickPanelFromIdData,markerLayout:markerLayout,modelHelpText:modelHelpText,
+    pickPanelFromIdData:pickPanelFromIdData,markerLayout:markerLayout,modelHelpText:modelHelpText,modelSuggestions:modelSuggestions,
     setPointLetters:function(v){POINT_LETTERS=v;}};
 }
 /*PURE_END*/
@@ -1727,10 +1766,11 @@ function renderDetail(){
       return '<button data-st="'+st+'" class="'+(c.status===st?"on":"")+'">'+STATUS[st]+'</button>';}).join("")+'</div>'+
     '<div class="card"><h2>Data Mobil</h2>'+
     '<div class="grid2">'+field("plat","Plat Nomor *",c.plat,"")+field("warna","Warna",c.warna,"")+'</div>'+
-    field("mobil","Jenis Mobil (tulis bebas, pakai tahun)",c.mobil,"")+
+    '<div class="suggestWrap">'+field("mobil","Jenis Mobil (tulis bebas, pakai tahun)",c.mobil,"")+
+    '<div class="suggestBox" id="mobilSuggest" style="display:none"></div></div>'+
     (c.mobil?'<div class="genBox'+(det.needYear||!det.known?" warn":"")+'">Gambar: '+esc(det.display)+
       (det.needYear?'<br>Tambahkan tahun biar gambarnya pas, mis. "'+esc(c.mobil)+' 2019".':"")+
-      (!det.known?'<br>Model belum dikenal, pakai gambar umum. Model yang ada: '+esc(modelHelpText())+'.':"")+'</div>':"")+
+      (!det.known?'<br>Model belum dikenal, pakai gambar umum. Ketik nama modelnya, pilihan yang cocok muncul di bawah kolom Jenis Mobil.':"")+'</div>':"")+
     '<div class="grid2">'+field("pemilik","Pemilik",c.pemilik,"Nama pemilik")+field("hp","No HP / WA",c.hp,"08xx","tel")+'</div>'+
     field("masuk","Tanggal Masuk",toLocalInput(c.masuk),"","datetime-local")+
     '<div class="grid2">'+field("target","Target Selesai (opsional)",c.target,"","date")+field("odo","Odometer (opsional)",c.odo,"km")+'</div>'+
@@ -1790,7 +1830,30 @@ function renderDetail(){
       if(k==="estimasi"||k==="dp"){var sb=document.getElementById("sisaBox");
         if(sb)sb.innerHTML=c.estimasi?'Sisa: <b>Rp'+Math.max(0,(Number(c.estimasi)||0)-(Number(c.dp)||0)).toLocaleString("id-ID")+'</b>':"";}
       if(k==="plat")document.querySelector(".plat").textContent=c.plat||"Mobil Baru";};
-    if(k==="mobil")el.onchange=function(){renderDetail();};
+    if(k==="mobil"){
+      el.setAttribute("autocomplete","off");
+      var sugBox=document.getElementById("mobilSuggest");
+      var showSug=function(){
+        var list=modelSuggestions(el.value);
+        if(!list.length){sugBox.style.display="none";sugBox.innerHTML="";return;}
+        sugBox.innerHTML=list.map(function(h){return '<button type="button" data-sug="'+esc(h)+'">'+esc(h)+'</button>';}).join("");
+        sugBox.style.display="block";
+        Array.prototype.forEach.call(sugBox.querySelectorAll("[data-sug]"),function(b){
+          b.onmousedown=b.ontouchstart=function(ev){
+            ev.preventDefault();
+            var ym=String(el.value).match(/\b(19|20)\d\d\b/);
+            c.mobil=(b.getAttribute("data-sug")+(ym?" "+ym[0]:"")).toUpperCase();
+            save();renderDetail();
+            var inp=document.getElementById("f_mobil");
+            if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}}
+          };
+        });
+      };
+      el.addEventListener("input",showSug);
+      el.addEventListener("focus",showSug);
+      el.addEventListener("blur",function(){setTimeout(function(){sugBox.style.display="none";},150);});
+      el.onchange=function(){renderDetail();};
+    }
   });
   document.getElementById("f_masuk").onchange=function(e){
     var d=new Date(e.target.value);if(!isNaN(d)){c.masuk=d.toISOString();save();}};
