@@ -1686,7 +1686,7 @@ function renderList(){
       '<button class="btn2" style="flex:0 0 118px" data-print="'+c.id+'">\uD83D\uDDA8 Cetak</button></div></div>';
   });
   h+='<div class="footer">Sistem Bengkel Mobil'+(info?" versi "+esc(info.versionName)+" ("+esc(info.versionCode)+")":"")+
-     '<br><button id="btnUpdate">Cek Update</button></div></div>'+
+     '<br><button id="btnUpdate">Cek Update</button> <button id="btnSyncModels">\uD83D\uDD04 Refresh Model</button></div></div>'+
      '<button class="btn fab" id="btnAdd">+ Mobil Masuk</button>';
   document.getElementById("app").innerHTML=h;
   document.getElementById("search").oninput=function(e){state.query=e.target.value;
@@ -1705,6 +1705,7 @@ function renderList(){
     state.cars.push(c);save();openCar(c.id);};
   document.getElementById("btnUpdate").onclick=function(){
     var n=native();if(n&&n.checkUpdate)n.checkUpdate();else toast("Cek update hanya di aplikasi Android.");};
+  document.getElementById("btnSyncModels").onclick=function(){syncModels(true);};
 }
 function openCar(id){state.carId=id;state.screen="detail";state.view="kiri";render();window.scrollTo(0,0);}
 
@@ -2289,14 +2290,35 @@ function saveCachedModels(d){
     tx.oncomplete=function(){res(true);};tx.onerror=function(){res(false);};
   });}).catch(function(){return false;});
 }
-loadCachedModels().then(function(cached){
-  if(cached)applyOnlineModels(cached);
-  if(typeof fetch==="undefined")return;
+var SYNCING_MODELS=false;
+function syncModels(manual){
+  if(SYNCING_MODELS)return Promise.resolve(false);
+  if(typeof fetch==="undefined"){if(manual)toast("Sinkron model gagal. Cek internetnya.");return Promise.resolve(false);}
+  SYNCING_MODELS=true;
+  if(manual)toast("Menyinkronkan model...");
   return fetch(ONLINE_MODELS_URL,{cache:"no-store"}).then(function(r){
     if(!r.ok)throw new Error("http "+r.status);return r.json();
   }).then(function(d){
-    if(applyOnlineModels(d))return saveCachedModels(d);
+    if(!validOnlineModels(d))throw new Error("data model tidak valid");
+    var count=Object.keys(d.pack).length;
+    if(d.version>ONLINE_MODELS_VERSION){
+      if(!applyOnlineModels(d))throw new Error("model gagal diterapkan");
+      return saveCachedModels(d).then(function(){return count;});
+    }
+    return count;
+  }).then(function(count){
+    SYNCING_MODELS=false;
+    if(manual)toast("Model tersinkron: "+count+" model");
+    return true;
+  }).catch(function(){
+    SYNCING_MODELS=false;
+    if(manual)toast("Sinkron model gagal. Cek internetnya.");
+    return false;
   });
+}
+loadCachedModels().then(function(cached){
+  if(cached)applyOnlineModels(cached);
+  return syncModels(false);
 }).catch(function(){/* offline: model bawaan/cache tetap dipakai */});
 /* Semua input teks otomatis huruf kapital saat mengetik */
 document.addEventListener("input",function(e){
