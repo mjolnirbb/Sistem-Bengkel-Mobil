@@ -62,6 +62,7 @@ var MODEL_REGISTRY=[
     gens:[
       {id:"rush-awal",label:"Rush lama, ban serep belakang (sebelum 2018)",until:2017},
       {id:"rush-2018",label:"Rush baru (2018 ke atas)",until:9999}]},
+  {family:"kijang-kapsul",match:["kapsul",["kijang","lgx"],["kijang","lsx"],["kijang","krista"],["kijang","sgx"]],hint:"Kijang Kapsul",single:{id:"kijang-kapsul",label:"Kijang Kapsul (1997-2004)"}},
   {family:"innova",match:["innova","kijang","zenix","reborn"],hint:"Innova",fallbackGen:1,protoKey:"innova",
     pick:[{has:"zenix",gen:2},{has:"reborn",gen:1}],
     gens:[
@@ -84,6 +85,10 @@ var MODEL_REGISTRY=[
   {family:"dmax",match:["dmax",["d","max"]],hint:"D-Max",fallbackGen:0,
     gens:[
       {id:"dmax-2021",label:"D-Max Double Cabin (2021 ke atas)",until:9999}]},
+  {family:"ranger",match:["ranger"],hint:"Ford Ranger",fallbackGen:0,
+    gens:[
+      {id:"ranger-2012",label:"Ford Ranger Double Cabin T6 (2012-2021)",until:2021},
+      {id:"ranger-2022",label:"Ford Ranger Double Cabin baru (2022 ke atas)",until:9999}]},
   {family:"jazz",match:["jazz"],hint:"Jazz",fallbackGen:1,
     gens:[
       {id:"jazz-ge8",label:"Jazz GE8 (2008-2013)",until:2013},
@@ -147,8 +152,26 @@ var MODEL_REGISTRY=[
   {family:"carry",match:["carry"],hint:"Carry",single:{id:"carry-pickup",label:"Carry Pickup"}},
   {family:"traga",match:["traga"],hint:"Traga",single:{id:"traga",label:"Isuzu Traga Pickup"}},
   {family:"l300",match:["l300",["l","300"]],hint:"L300",single:{id:"l300",label:"Mitsubishi L300 Pickup"}},
-  {family:"ranger",match:["ranger"],hint:"Ford Ranger",fallbackGen:0,
-    gens:[
-      {id:"ranger-2012",label:"Ford Ranger Double Cabin T6 (2012-2021)",until:2021},
-      {id:"ranger-2022",label:"Ford Ranger Double Cabin baru (2022 ke atas)",until:9999}]}
+  {family:"panther",match:["panther"],hint:"Panther",single:{id:"panther",label:"Isuzu Panther (2000-2020)"}},
+  {alias:"luxio",match:["luxio"],family:"apv",hint:"Luxio",note:"Luxio (bentuk APV)"},
+  {family:"apv",match:["apv"],hint:"APV",single:{id:"apv",label:"Suzuki APV"}},
+  {family:"karimun",match:["karimun","wagon"],hint:"Karimun Wagon R",single:{id:"karimun-wagonr",label:"Karimun Wagon R (2013-2021)"}},
+  {family:"swift",match:["swift"],hint:"Swift",single:{id:"swift",label:"Suzuki Swift (2012-2017)"}},
+  {family:"datsun",match:["datsun"],hint:"Datsun Go",single:{id:"datsun-go",label:"Datsun Go / Go+ (2014-2020)"}},
+  {alias:"vellfire",match:["vellfire"],family:"alphard",hint:"Vellfire",note:"Vellfire (bentuk Alphard)"},
+  {family:"alphard",match:["alphard"],hint:"Alphard",single:{id:"alphard",label:"Toyota Alphard (2015-2023)"}},
+  {family:"voxy",match:["voxy"],hint:"Voxy",single:{id:"voxy",label:"Toyota Voxy (2017-2021)"}},
+  {family:"serena",match:["serena"],hint:"Serena",single:{id:"serena",label:"Nissan Serena (2019 ke atas)"}},
+  {family:"camry",match:["camry"],hint:"Camry",single:{id:"camry",label:"Toyota Camry (2018 ke atas)"}},
+  {family:"accord",match:["accord"],hint:"Accord",single:{id:"accord",label:"Honda Accord (2013-2018)"}},
+  {family:"cx5",match:["cx5",["cx","5"]],hint:"Mazda CX-5",single:{id:"mazda-cx5",label:"Mazda CX-5 (2017 ke atas)"}},
+  {family:"cx3",match:["cx3",["cx","3"]],hint:"Mazda CX-3",single:{id:"mazda-cx3",label:"Mazda CX-3 (2017 ke atas)"}},
+  {family:"xtrail",match:["xtrail",["x","trail"]],hint:"X-Trail",single:{id:"xtrail",label:"Nissan X-Trail (2014-2021)"}},
+  {family:"outlander",match:["outlander"],hint:"Outlander",single:{id:"outlander",label:"Mitsubishi Outlander (2012-2021)"}},
+  {family:"everest",match:["everest"],hint:"Everest",single:{id:"everest",label:"Ford Everest (2015-2022)"}},
+  {family:"navara",match:["navara"],hint:"Navara",single:{id:"navara",label:"Nissan Navara Double Cabin (2015-2021)"}},
+  {family:"airev",match:["airev",["air","ev"]],hint:"Wuling Air ev",single:{id:"wuling-airev",label:"Wuling Air ev (2022 ke atas)"}},
+  {family:"binguo",match:["binguo"],hint:"Wuling Binguo",single:{id:"wuling-binguo",label:"Wuling BinguoEV (2023 ke atas)"}},
+  {family:"atto",match:["atto"],hint:"BYD Atto 3",single:{id:"byd-atto3",label:"BYD Atto 3 (2024 ke atas)"}},
+  {family:"dolphin",match:["dolphin"],hint:"BYD Dolphin",single:{id:"byd-dolphin",label:"BYD Dolphin (2024 ke atas)"}}
 ];

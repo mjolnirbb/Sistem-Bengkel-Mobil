@@ -17,3 +17,7 @@ dan dibagikan ke HP bengkel, jadi kesalahan langsung terasa di lapangan.
 5. **Jangan mengarang.** Bila tidak bisa melihat gambar pratinjau, atau gagal 3 kali pada satu tampilan,
    berhenti dan lapor. Jangan membuka PR dengan model yang panelnya belum kamu verifikasi.
 6. Sebelum PR: `python3 tools/verify_all.py` harus berakhir `SEMUA LULUS`.
+7. **Publish model saja pakai jalur cepat:** `python3 tools/fast_publish.py --publish`
+   (incremental, hanya model berubah yang dibangun, models online terupdate tanpa
+   build APK). Lihat `docs/JALUR-CEPAT-PUBLISH.md`. `verify_all.py` penuh tetap
+   wajib sebelum rilis APK / merge besar.
