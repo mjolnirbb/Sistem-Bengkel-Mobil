@@ -17,8 +17,13 @@ input:focus,textarea:focus{outline:2px solid var(--acc);border-color:var(--acc)}
 h1{font-size:22px;margin:2px 0}
 .sub{color:var(--mut);font-size:13px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-.plat{font-size:28px;font-weight:800;letter-spacing:.5px;line-height:1.1}
+.plat{font-size:28px;font-weight:800;letter-spacing:.5px;line-height:1.1;white-space:nowrap}
 .mut{color:var(--mut);font-size:14px}
+.carCardTop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.carCardModel{color:var(--mut);font-size:13px;font-weight:600;text-align:right;padding-top:5px}
+.carCardMid{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:3px}
+.carCardOwner{font-size:15px}
+.carCardMeta{color:var(--mut);font-size:12px;margin-top:3px}
 .row{display:flex;gap:10px;align-items:center}
 .row>*{flex:1}
 .grow{flex:1}
@@ -1808,12 +1813,13 @@ function renderList(){
   cars.forEach(function(c){
     var nx=NEXT_STATUS[c.status]||NEXT_STATUS.antre;
     var nWork=sortedWork(c).length+(c.mesin||[]).length;
-    h+='<div class="card"><div class="row" data-open="'+c.id+'" style="cursor:pointer"><div class="grow">'+
-      '<div class="plat">'+esc(c.plat||"Tanpa Plat")+'</div>'+
-      '<div class="mut">'+esc(carDisplayName(c)||"-")+(c.warna?" \u00B7 "+esc(c.warna):"")+'</div>'+
-      '<div class="mut">'+esc(c.pemilik||"-")+(c.hp?" \u00B7 "+esc(c.hp):"")+' \u00B7 masuk '+fmtDate(c.masuk)+'</div>'+
-      (nWork?'<div class="mut">'+nWork+' pekerjaan</div>':'')+
-      '</div><span class="badge st-'+c.status+'">'+STATUS[c.status]+'</span></div>'+
+    h+='<div class="card"><div data-open="'+c.id+'" style="cursor:pointer">'+
+      '<div class="carCardTop"><div class="plat">'+esc(c.plat||"Tanpa Plat")+'</div>'+
+      '<div class="carCardModel">'+esc(carDisplayName(c)||"-")+(c.warna?" \u00B7 "+esc(c.warna):"")+'</div></div>'+
+      '<div class="carCardMid"><div class="carCardOwner">'+esc(c.pemilik||"-")+'</div>'+
+      '<span class="badge st-'+c.status+'">'+STATUS[c.status]+'</span></div>'+
+      '<div class="carCardMeta">Masuk '+fmtDate(c.masuk)+(nWork?' \u00B7 '+nWork+' pekerjaan':'')+'</div>'+
+      '</div>'+
       '<div class="row" style="margin-top:12px"><button class="btn" data-next="'+c.id+'">'+nx[1]+'</button>'+
       '<button class="btn2" style="flex:0 0 118px" data-print="'+c.id+'">\uD83D\uDDA8 Cetak</button></div></div>';
   });
