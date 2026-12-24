@@ -250,7 +250,8 @@
       42
      ]
     ]
-   ]
+   ],
+   "no_rear_separation": true
   },
   "kanan": {
    "art": "kanan.png",
@@ -501,7 +502,8 @@
       42
      ]
     ]
-   ]
+   ],
+   "no_rear_separation": true
   },
   "depan": {
    "art": "depan.png",
@@ -1101,7 +1103,8 @@
       31
      ]
     ]
-   ]
+   ],
+   "no_rear_separation": true
   },
   "atas": {
    "art": "atas.png",
@@ -1360,7 +1363,8 @@
       46
      ]
     ]
-   ]
+   ],
+   "no_rear_separation": true
   }
  }
 }

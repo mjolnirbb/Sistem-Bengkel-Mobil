@@ -42,8 +42,8 @@ PANEL_NAMES = {1: "Bumper depan", 2: "Kap mesin", 3: "Fender depan kiri", 4: "Fe
 # pasangan kiri <-> kanan (dipakai untuk cermin)
 PAIR = {3: 4, 4: 3, 5: 6, 6: 5, 7: 8, 8: 7, 9: 10, 10: 9, 14: 15, 15: 14, 16: 17, 17: 16, 18: 19, 19: 18, 20: 21, 21: 20, 22: 23, 23: 22}
 # panel yang lazim terlihat di tiap tampilan (hanya untuk peringatan, bukan error)
-TYPICAL = {"kiri": {1, 2, 3, 5, 7, 9, 11, 12, 13, 14, 16, 22}, "kanan": {1, 2, 4, 6, 8, 10, 11, 12, 13, 15, 17, 23},
-           "depan": {1, 2, 3, 4, 11, 14, 15}, "belakang": {9, 10, 11, 12, 13, 14, 15},
+TYPICAL = {"kiri": {1, 2, 3, 5, 7, 9, 11, 12, 13, 14, 16, 18, 20, 22}, "kanan": {1, 2, 4, 6, 8, 10, 11, 12, 13, 15, 17, 19, 21, 23},
+           "depan": {1, 2, 3, 4, 11, 14, 15}, "belakang": {11, 12, 13, 20, 21},
            "atas": set(range(1, 16))}
 
 MAX_PX = 1000     # sisi terpanjang gambar ID map (dikecilkan bila lebih besar)
@@ -57,7 +57,7 @@ class BuildError(Exception):
 # ---------------------------------------------------------------- util gambar
 def data_uri(img, mode):
     buf = io.BytesIO()
-    img.convert(mode).save(buf, format="WEBP", lossless=True, quality=100, method=6, exact=True)
+    img.convert(mode).save(buf, format="WEBP", lossless=True, quality=100, method=4, exact=True)  # method=6: ~25x lebih lambat, ukuran nyaris sama (lossless, piksel identik)
     return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
@@ -320,8 +320,17 @@ def build_art_view(model_dir, mid, view, spec, notes):
         idimg[np.isin(lab, list(panel_labels[n]))] = panel_rgb(n)
     exmask = np.isin(lab, list(excl_labels)) if excl_labels else np.zeros((h, w), bool)
     idimg, exmask = strip_wheel_arch(idimg, exmask, ink, view, notes, what)
+    present = set(panel_labels)
+    if not spec.get("no_rear_separation"):
+        rgb_by_panel = {n: panel_rgb(n) for n in range(1, 24)}
+        code, exmask, changes = separate_rear_panels(
+            _idimg_to_code(idimg, rgb_by_panel), exmask, view)
+        if changes:
+            idimg = _code_to_idimg(code, rgb_by_panel)
+            notes.append(_separation_note(what, changes))
+        present = {int(n) for n in np.unique(code) if n}
     panels_meta = {}
-    for n in sorted(panel_labels):
+    for n in sorted(present):
         rgb = panel_rgb(n)
         m = (idimg == np.array(rgb)).all(axis=2)
         x, y, r = pole(m)
@@ -332,6 +341,9 @@ def build_art_view(model_dir, mid, view, spec, notes):
             if not m[y, x]:
                 x, y, r = pole(m)
         area = int(m.sum())
+        if area == 0:
+            notes.append("PERINGATAN %s: panel %d habis setelah pemisahan bagasi/pilar/quarter." % (what, n))
+            continue
         if area < 40:
             notes.append("PERINGATAN %s: panel %d sangat kecil (%d px), cek titiknya." % (what, n, area))
         elif r < 3:
@@ -526,6 +538,201 @@ def strip_wheel_arch(idimg, exmask, ink, view, notes=None, what=""):
                      % (what, int(removed.sum())))
     return out, exmask | removed
 
+
+# ---------------------------------------------------------------- pisah bagasi/pilar/quarter
+def _code_bbox(mask):
+    ys, xs = np.nonzero(mask)
+    if len(xs) == 0:
+        return None
+    return int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
+
+
+def _idimg_to_code(idimg, rgb_by_panel):
+    # lewat warna unik saja (jauh lebih cepat daripada membandingkan 23 panel)
+    by_rgb = {tuple(rgb): int(n) for n, rgb in rgb_by_panel.items()}
+    flat = idimg.reshape(-1, 3)
+    uniq, inv = np.unique(flat, axis=0, return_inverse=True)
+    lut = np.array([by_rgb.get(tuple(int(v) for v in u), 0) for u in uniq], np.uint8)
+    return lut[inv].reshape(idimg.shape[:2])
+
+
+def _code_to_idimg(code, rgb_by_panel):
+    lut = np.zeros((256, 3), np.uint8)
+    for n, rgb in rgb_by_panel.items():
+        lut[int(n)] = rgb
+    return lut[code]
+
+
+def separate_rear_panels(code0, ex0, view):
+    """Pisahkan bagasi (12) / pilar belakang (20/21) / quarter (9/10) yang nyambung.
+
+    Di banyak model wilayah hasil seed melebar ke panel tetangga: bagasi tampak
+    belakang melebar sampai tepi bodi (wrap quarter), pilar membentuk lengkung
+    di atas kaca belakang / turun ke bumper, quarter samping naik menutupi
+    rangka kaca belakang, pilar/bagasi samping menjalar di atap, dan di tampak
+    atas pilar melintang / quarter menjalar ke pintu. Aturan geometris ini
+    (ambang relatif terhadap kotak bodi, tanpa garis buatan yang terlihat)
+    memindahkan piksel yang jelas di luar daerah panelnya:
+
+    - belakang: quarter/pintu tidak dibaca (-> putih/exclude); bagasi di
+      samping kaca belakang -> pilar; strip tepi luar bagasi di bawah kaca
+      -> putih (wrap quarter); pilar hanya strip samping, lengkung di atas
+      kaca -> atap, yang menimpa kaca / turun di bawah dasar kaca -> putih;
+      pilar yang tertukar sisi ditukar ke nomor sisi yang benar.
+    - kiri/kanan: quarter di atas dasar kaca samping belakang / di belakang
+      kaca itu -> pilar; pilar di bawah beltline -> quarter; pilar/bagasi
+      yang menjalar di strip atap ke depan -> atap; bagasi samping hanya
+      strip tepi belakang; pilar yang menjalar melewati tepi depan quarter
+      -> atap/putih.
+    - atas: pilar hanya strip samping daerah belakang (yang melintang ->
+      putih, sisi tertukar ditukar); bagasi hanya daerah belakang; bumper
+      belakang hanya strip paling belakang (permukaan miring di depannya
+      adalah bagasi); quarter hanya 38% belakang, ke depan -> pintu belakang.
+
+    Pickup (bak/tailgate memang selebar bodi, quarter = sisi bak yang panjang)
+    dikecualikan per tampilan dengan "no_rear_separation": true di model.json.
+    Return (code, exmask, changes) dengan changes {(dari, ke): piksel};
+    ke=0 berarti dipindah ke exclude/putih."""
+    code = code0.copy(); ex = ex0.copy(); changes = {}
+    if view not in ("kiri", "kanan", "belakang", "atas"):
+        return code, ex, changes
+    # hanya bila panel belakang memang ada di tampilan ini (seed belum lengkap
+    # biar ditangani peringatan panel lazim, bukan ditebak di sini)
+    if view == "belakang" and not np.isin(code, [12, 20, 21]).any():
+        return code, ex, changes
+    if view in ("kiri", "kanan") and not np.isin(code, [12, 20, 21]).any():
+        return code, ex, changes
+    if view == "atas" and not np.isin(code, [9, 10, 12, 20, 21]).any():
+        return code, ex, changes
+
+    def move(mask, to):
+        nonlocal ex
+        mask = mask & (code != to)
+        if not mask.any():
+            return
+        for f in np.unique(code[mask]):
+            k = (int(f), int(to))
+            changes[k] = changes.get(k, 0) + int((mask & (code == f)).sum())
+        if to == 0:
+            ex = ex | mask; code[mask] = 0
+        else:
+            code[mask] = to; ex = ex & ~mask
+
+    bb = _code_bbox((code > 0) & (code != 14) & (code != 15))  # bodi tanpa spion
+    if bb is None:
+        return code, ex, changes
+    x0, x1, y0, y1 = bb; W = x1 - x0 + 1; H = y1 - y0 + 1
+    yy, xx = np.mgrid[0:code.shape[0], 0:code.shape[1]]
+
+    if view == "belakang":
+        move(np.isin(code, [7, 8, 9, 10]), 0)
+        # kaca belakang: komponen exclude besar di tengah atas
+        lab, n = ndi.label(ex); glass = []
+        for i in range(1, n + 1):
+            m = lab == i; a = int(m.sum())
+            if a < 0.004 * W * H:
+                continue
+            ys, xs = np.nonzero(m)
+            if not (x0 + 0.30 * W <= xs.mean() <= x0 + 0.70 * W):
+                continue
+            if ys.min() > y0 + 0.35 * H or ys.mean() > y0 + 0.55 * H:
+                continue
+            if xs.max() - xs.min() < 0.25 * W:
+                continue
+            glass.append((xs.min(), xs.max(), ys.min(), ys.max()))
+        if glass:
+            gx0 = min(g[0] for g in glass); gx1 = max(g[1] for g in glass)
+            gy0 = min(g[2] for g in glass); gy1 = max(g[3] for g in glass)
+        else:
+            gx0, gx1 = x0 + 0.22 * W, x1 - 0.22 * W
+            gy0, gy1 = y0 + 0.08 * H, y0 + 0.40 * H
+        # pilar tertukar sisi (satu wilayah melingkungi kaca) -> nomor sisi benar
+        move((code == 20) & (xx > x0 + 0.5 * W), 21)
+        move((code == 21) & (xx < x0 + 0.5 * W), 20)
+        # bagasi di samping kaca -> pilar (strip samping saja; rangka pintu
+        # bagasi yang menempel kaca tetap bagasi)
+        side = (code == 12) & (yy < gy1 - 0.02 * H)
+        move(side & (xx < gx0 - 0.015 * W) & (xx < x0 + 0.18 * W), 20)
+        move(side & (xx > gx1 + 0.015 * W) & (xx > x1 - 0.18 * W), 21)
+        # strip tepi luar bagasi di bawah kaca = wrap quarter -> putih
+        low = (code == 12) & (yy >= gy1 - 0.02 * H)
+        move(low & ((xx < x0 + 0.085 * W) | (xx > x1 - 0.085 * W)), 0)
+        # pilar: lengkung di atas kaca -> atap; menimpa kaca -> putih;
+        # turun jauh di bawah dasar kaca (wrap quarter/bumper) -> putih
+        for p, inner in ((20, xx >= x0 + 0.20 * W), (21, xx <= x1 - 0.20 * W)):
+            move((code == p) & inner & (yy < gy0), 11)
+            move((code == p) & inner & (yy >= gy0) & (yy <= gy1), 0)
+            move((code == p) & (yy > gy1 + 0.06 * H), 0)
+
+    elif view in ("kiri", "kanan"):
+        q, pilar = (9, 20) if view == "kiri" else (10, 21)
+        c1 = np.nonzero(code == 1)[1]
+        front_left = len(c1) == 0 or c1.mean() < (x0 + x1) / 2.0
+        s = (xx - x0) / W if front_left else (x1 - xx) / W  # 0 depan, 1 belakang
+        # beltline = dasar kaca samping (komponen exclude besar di atas)
+        lab, n = ndi.label(ex); bottoms = []; rear_glass = None
+        for i in range(1, n + 1):
+            m = lab == i; a = int(m.sum())
+            if a < 0.006 * W * H:
+                continue
+            ys, xs = np.nonzero(m)
+            if ys.min() > y0 + 0.45 * H or ys.max() > y0 + 0.62 * H:
+                continue
+            smin = (xs.min() - x0) / W if front_left else (x1 - xs.max()) / W
+            smax = (xs.max() - x0) / W if front_left else (x1 - xs.min()) / W
+            if (smin + smax) / 2.0 < 0.25:
+                continue
+            bottoms.append(ys.max())
+            if smin > 0.58 and (rear_glass is None or a > rear_glass[0]):
+                rear_glass = (a, ys.min(), ys.max(), smin, smax)
+        belt = float(np.median(bottoms)) if bottoms else y0 + 0.48 * H
+        belt = min(max(belt, y0 + 0.30 * H), y0 + 0.60 * H)
+        if rear_glass:
+            _a, _rgy0, rgy1, _rgs0, rgs1 = rear_glass
+            move((code == q) & (yy < rgy1 - 0.02 * H), pilar)
+            move((code == q) & (s > rgs1 + 0.01) & (yy < belt), pilar)
+        else:
+            move((code == q) & (yy < belt - 0.02 * H), pilar)
+        move((code == pilar) & (yy > belt + 0.05 * H), q)
+        # menjalar di strip atap ke depan -> atap
+        top = yy < y0 + 0.055 * H
+        move((code == pilar) & top & (s < 0.86), 11)
+        move((code == 12) & top & (s < 0.88), 11)
+        # bagasi samping hanya strip tepi belakang
+        move((code == 12) & (s < 0.84) & (yy < belt), pilar)
+        move((code == 12) & (s < 0.84), q)
+        # pilar menjalar ke depan melewati tepi depan quarter -> atap/putih
+        qs = s[(code == q) & (yy > belt)]
+        if len(qs) > 200:
+            qfront = float(np.percentile(qs, 2))
+            move((code == pilar) & (s < qfront - 0.03) & (yy < y0 + 0.22 * H), 11)
+            move((code == pilar) & (s < qfront - 0.03), 0)
+        move((code == pilar) & (s < 0.55), 0)
+
+    elif view == "atas":
+        r1 = np.nonzero(code == 1)[0]
+        front_top = len(r1) == 0 or r1.mean() < (y0 + y1) / 2.0
+        s = (yy - y0) / H if front_top else (y1 - yy) / H  # 0 depan, 1 belakang
+        # pilar tertukar sisi -> nomor benar; yang melintang di tengah -> putih
+        move((code == 20) & (xx > x1 - 0.20 * W), 21)
+        move((code == 21) & (xx < x0 + 0.20 * W), 20)
+        move((code == 20) & (xx >= x0 + 0.20 * W), 0)
+        move((code == 21) & (xx <= x1 - 0.20 * W), 0)
+        move(np.isin(code, [20, 21]) & (s < 0.58), 11)
+        move((code == 12) & (s < 0.80), 0)                    # bagasi daerah belakang saja
+        move((code == 13) & (s < 0.90) & (s >= 0.72), 12)     # permukaan miring = bagasi
+        move((code == 13) & (s < 0.72), 0)
+        move((code == 9) & (s < 0.62), 7)                     # quarter 38% belakang saja
+        move((code == 10) & (s < 0.62), 8)
+    return code, ex, changes
+
+
+def _separation_note(what, changes):
+    tot = sum(changes.values())
+    parts = ", ".join("%d->%s %dpx" % (a, b if b else "putih", v)
+                      for (a, b), v in sorted(changes.items(), key=lambda kv: -kv[1])[:6])
+    return "INFO %s: pisah bagasi/pilar/quarter %d px (%s)" % (what, tot, parts)
+
 def build_prebuilt_view(model_dir, mid, view, spec, notes=None):
     what = "%s/%s" % (mid, view)
     f = spec.get("files") or {}
@@ -557,6 +764,26 @@ def build_prebuilt_view(model_dir, mid, view, spec, notes=None):
     if inkarr.shape == idimg.shape[:2] and not spec.get("raw_idmap"):
         fixed = normalize_idmap(idimg, inkarr, exa, notes, what)
         fixed, exa2 = strip_wheel_arch(fixed, exa, inkarr, view, notes, what)
+        if not spec.get("no_rear_separation"):
+            rgb_by_panel = {int(n): tuple(m["rgb"]) for n, m in panels.items()}
+            code, exa3, changes = separate_rear_panels(
+                _idimg_to_code(fixed, rgb_by_panel), exa2, view)
+            if changes:
+                used = {tuple(v) for v in rgb_by_panel.values()}
+                for n in (int(v) for v in np.unique(code) if v):
+                    if n not in rgb_by_panel:
+                        rgb = panel_rgb(n)
+                        while rgb in used:
+                            rgb = ((rgb[0] + 37) % 251 + 4, rgb[1], rgb[2])
+                        rgb_by_panel[n] = rgb; used.add(rgb)
+                        panels[str(n)] = {"rgb": list(rgb), "c": [0, 0]}
+                for n in list(panels):
+                    if not (code == int(n)).any():
+                        del panels[n]
+                fixed = _code_to_idimg(code, rgb_by_panel)
+                exa2 = exa3
+                if notes is not None:
+                    notes.append(_separation_note(what, changes))
         out["id"] = data_uri(Image.fromarray(fixed, "RGB"), "RGB")
         if exa2 is not exa:
             eximg = np.zeros((h, w, 4), np.uint8)

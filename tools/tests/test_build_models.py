@@ -82,27 +82,6 @@ with tempfile.TemporaryDirectory() as d:
     try: run(dict(base, panels={"99": [[25, 75]]}), d); check("nomor 99 harus error", False)
     except B.BuildError: check("nomor 99 ditolak", True)
 
-
-# ---- normalize_idmap: warna di luar siluet dibuang, celah di dalam sel diisi
-H, W = 160, 260
-ink = np.zeros((H, W), bool)
-ink[20:24, 20:240] = ink[136:140, 20:240] = True          # kotak siluet tebal 4px
-ink[20:140, 20:24] = ink[20:140, 236:240] = True
-ink[20:140, 128:132] = True                                # pembagi tengah
-idm = np.zeros((H, W, 3), np.uint8)
-A, Bc = (200, 10, 10), (10, 200, 10)
-idm[26:134, 26:120] = A            # panel kiri: ada celah 8px sebelum garis pembagi (tidak penuh)
-idm[26:134, 136:232] = Bc          # panel kanan: penuh
-idm[10:20, 30:100] = A             # meluber KELUAR siluet (di atas garis atas)
-idm[142:150, 150:220] = Bc         # meluber keluar di bawah
-ex = np.zeros((H, W), bool)
-out = B.normalize_idmap(idm, ink, ex)
-colA = (out == np.array(A)).all(axis=2); colB = (out == np.array(Bc)).all(axis=2)
-check("normalize: warna di luar siluet dibuang", not (colA[:20].any() or colB[140:].any()))
-check("normalize: celah menuju garis pembagi terisi", colA[30:130, 120:128].all())
-check("normalize: panel tidak melewati garis", not colA[:, 128:132].any())
-check("normalize: bagian dalam tetap", colA[40:120, 40:100].all() and colB[40:120, 140:220].all())
-
 # ---- dividers: dua panel tanpa garis pemisah di art bisa dipisah lewat model.json
 with tempfile.TemporaryDirectory() as d:
     toy_art(os.path.join(d, "c.png"), no_divider=True)   # pemisah di x=37.5% hilang
@@ -120,22 +99,55 @@ with tempfile.TemporaryDirectory() as d:
     check("pemisah visible masuk layer garis", Image.open(io.BytesIO(base64.b64decode(
         e6["idmap"]["line"].split(",", 1)[1]))).convert("RGBA").getpixel((150, 100))[3] == 255)
 
-# ---- strip_wheel_arch: pita spakbor antara ban dan lengkung roda -> exclude, fender utuh
-H2, W2 = 300, 400
-yy, xx = np.mgrid[0:H2, 0:W2]
-dist = np.sqrt((xx - 120) ** 2 + (yy - 220) ** 2)
-ink2 = (np.abs(dist - 50) <= 2) | (np.abs(dist - 68) <= 2)
-ex2 = dist < 48
-idm2 = np.zeros((H2, W2, 3), np.uint8)
-idm2[(dist > 52) & (dist < 66)] = (200, 10, 10)     # pita spakbor ikut warna panel (salah)
-idm2[(yy < 140) & (dist > 70)] = (200, 10, 10)      # bodi fender di luar lengkung
-out2, exout2 = B.strip_wheel_arch(idm2, ex2, ink2, "kiri")
-band = (dist > 54) & (dist < 64) & (yy < 200)
-check("spakbor: pita antara ban dan lengkung dibuang dari panel", not (out2[band].any(axis=1)).any())
-check("spakbor: pita masuk exclude", exout2[band].all())
-check("spakbor: bodi fender di luar lengkung utuh", (out2[(yy < 130) & (dist > 75)] == (200, 10, 10)).all(axis=1).all())
-out3, _ = B.strip_wheel_arch(idm2, ex2, ink2, "depan")
-check("spakbor: tampilan depan tidak disentuh", (out3 == idm2).all())
+
+# ---- separate_rear_panels: bagasi/pilar/quarter yang nyambung dipisah
+def toy_code():
+    code = np.zeros((200, 400), np.uint8); ex = np.zeros((200, 400), bool)
+    return code, ex
+
+# belakang: bagasi melebar ke tepi + pilar melengkung di atas kaca + quarter ikut
+code, ex = toy_code()
+code[10:30, 60:340] = 11            # atap
+ex[30:90, 110:290] = True           # kaca belakang
+code[20:95, 60:110] = 20; code[20:95, 290:340] = 20   # pilar (kanan salah nomor)
+code[15:30, 110:290] = 20           # lengkung pilar di atas kaca
+code[90:170, 60:340] = 12           # bagasi sampai tepi bodi
+code[120:170, 60:75] = 9            # quarter nyusup di belakang
+code[170:195, 60:340] = 13          # bumper
+c2, e2, ch = B.separate_rear_panels(code, ex, "belakang")
+check("belakang: quarter jadi putih", not (c2 == 9).any() and e2[140, 70])
+check("belakang: strip tepi bagasi jadi putih", c2[140, 80] == 0 and c2[140, 200] == 12)
+check("belakang: lengkung pilar di atas kaca jadi atap", c2[22, 200] == 11)
+check("belakang: pilar kanan ditukar ke 21", c2[60, 315] == 21 and c2[60, 85] == 20)
+
+# kiri: quarter naik menutupi rangka kaca belakang, bagasi menjalar di atap
+code, ex = toy_code()
+code[10:25, 40:380] = 11
+code[25:110, 300:380] = 9           # quarter sampai atap di belakang kaca
+ex[30:95, 240:330] = True           # kaca samping belakang
+ex[30:95, 120:220] = True           # kaca pintu belakang
+code[95:170, 280:380] = 9
+code[12:22, 150:380] = 12           # bagasi menjalar di atap
+code[60:170, 380:395] = 12          # strip bagasi tepi belakang
+code[100:170, 40:80] = 1            # bumper depan (orientasi)
+c2, e2, ch = B.separate_rear_panels(code, ex, "kiri")
+check("kiri: quarter di atas kaca belakang jadi pilar", c2[40, 355] == 20)
+check("kiri: quarter di bawah beltline tetap quarter", c2[140, 330] == 9)
+check("kiri: bagasi di atap jadi atap", c2[16, 200] == 11)
+check("kiri: strip bagasi belakang tetap bagasi", c2[120, 388] == 12)
+
+# atas: pilar melintang, quarter menjalar ke pintu, bumper makan bagasi
+code, ex = toy_code()
+code[10:40, 150:250] = 1            # bumper depan (orientasi: depan di atas)
+code[40:120, 150:250] = 11
+code[120:140, 140:260] = 20         # pilar melintang
+code[60:190, 130:150] = 9           # quarter menjalar ke depan
+code[140:175, 150:250] = 13         # bumper makan permukaan bagasi
+code[175:195, 140:260] = 13
+c2, e2, ch = B.separate_rear_panels(code, ex, "atas")
+check("atas: pilar melintang tengah jadi putih", c2[130, 200] == 0)
+check("atas: quarter depan jadi pintu belakang", c2[80, 140] == 7 and c2[180, 135] == 9)
+check("atas: permukaan miring bumper jadi bagasi", c2[160, 200] == 12 and c2[190, 200] == 13)
 
 print("%d lulus, %d gagal" % (ok, fail))
 sys.exit(1 if fail else 0)

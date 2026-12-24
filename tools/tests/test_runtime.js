@@ -116,5 +116,23 @@ function layoutStats(L){
   const svg=M.markerLayout?true:false;
 })();
 
+
+// 6. penandaan per-tampak: panel hanya tampil di tampak tempat dipilih
+(function(){
+  let c={panelJobs:[{panel:11,type:'cat',view:'atas'}],points:[]};
+  t('per-tampak: atap cat tampil di atas',JSON.stringify(M.panelState(c,'atas'))==='{"11":["cat"]}');
+  t('per-tampak: atap tidak tampil di kiri/belakang',!M.panelState(c,'kiri')[11]&&!M.panelState(c,'belakang')[11]);
+  t('per-tampak: daftar tetap satu pekerjaan',M.sortedWork(c).length===1);
+  c.panelJobs.push({panel:11,type:'cat',view:'kiri'});
+  t('per-tampak: dua tampak tetap satu daftar',M.sortedWork(c).length===1);
+  t('per-tampak: tampil di kiri, tidak di kanan',!!M.panelState(c,'kiri')[11]&&!M.panelState(c,'kanan')[11]);
+  c={panelJobs:[{panel:12,type:'ganti'}],points:[]}; // data lama tanpa view
+  t('per-tampak: data lama tampil semua tampak',['kiri','kanan','depan','belakang','atas'].every(v=>M.panelState(c,v)[12]));
+  const g={mirror:false,panels:[{id:11,lx:320,ly:80},{id:12,lx:500,ly:150}]};
+  c={panelJobs:[{panel:11,type:'cat',view:'atas'},{panel:12,type:'cat'}],points:[]};
+  t('per-tampak: badge atas 11+12',M.markerLayout(c,g,'atas').map(m=>m.id).sort().join()=='11,12');
+  t('per-tampak: badge kiri hanya 12 lama',M.markerLayout(c,g,'kiri').map(m=>m.id).join()=='12');
+})();
+
 console.log(`${ok} lulus, ${fail} gagal`);
 process.exit(fail?1:0);
