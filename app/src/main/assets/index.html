@@ -60,6 +60,7 @@ label{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12px 
 .mesinChips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .mesinChips button{background:#fff;border:1.5px solid var(--line);padding:10px 13px;border-radius:999px;font-weight:600}
 .mesinChips button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.mobilRow{display:grid;grid-template-columns:2fr 1fr;gap:10px}
 .suggestWrap{position:relative}
 .suggestBox{position:absolute;left:0;right:0;top:100%;z-index:40;background:#fff;border:1.5px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.18);overflow:hidden;margin-top:4px}
 .suggestBox button{display:block;width:100%;text-align:left;background:#fff;padding:13px 14px;font-weight:700;border-radius:0;border-bottom:1px solid var(--line)}
@@ -178,9 +179,9 @@ function detectModel(text){
       template:null,imgId:fam.single.id};
   }
   var gens=fam.gens,genIdx=null;
-  (fam.pick||[]).forEach(function(p){if(genIdx===null&&has(p.has))genIdx=p.gen;});
+  if(year!==null){genIdx=gens.length-1;for(i=0;i<gens.length;i++){if(year<=gens[i].until){genIdx=i;break;}}}
+  if(genIdx===null)(fam.pick||[]).forEach(function(p){if(genIdx===null&&has(p.has))genIdx=p.gen;});
   if(genIdx===null&&forcedGen!==null)genIdx=forcedGen;
-  if(genIdx===null&&year!==null){genIdx=gens.length-1;for(i=0;i<gens.length;i++){if(year<=gens[i].until){genIdx=i;break;}}}
   var needYear=genIdx===null;
   if(needYear)genIdx=fam.fallbackGen!=null?fam.fallbackGen:1;
   var g=gens[genIdx],protoText=String(text||"");
@@ -188,6 +189,74 @@ function detectModel(text){
   return{family:fam.family,genIdx:genIdx,genLabel:g.label,known:true,needYear:needYear,year:year,
     display:(aliasNote?aliasNote+" \u00B7 ":"")+g.label+(modelIsIdmap(g.id)?"":" (gambar garis)"),
     template:detectCarTemplateProto(protoText).template,imgId:g.id};
+}
+
+
+/* Box Tahun terpisah: pilihan rentang generasi model terpilih,
+   plus tahun spesifik. c.tahun menyimpan "2015-2018" / "2022+" /
+   "sebelum 2013" / "2019" (spesifik) / "" (belum tahu). */
+function findModelFamily(text){
+  var t=" "+String(text||"").toLowerCase().replace(/[^a-z0-9]+/g," ")+" ";
+  function has(x){return t.indexOf(" "+x+" ")>=0||t.indexOf(" "+x)>=0&&t.indexOf(x+" ")>=0;}
+  function hit(e){return e.match.some(function(k){return Array.isArray(k)?k.every(has):has(k);});}
+  var reg=typeof MODEL_REGISTRY!=="undefined"?MODEL_REGISTRY:[],entry=null,i;
+  for(i=0;i<reg.length;i++){if(hit(reg[i])){entry=reg[i];break;}}
+  if(!entry)return null;
+  if(!entry.alias)return{fam:entry,forcedGen:null};
+  for(i=0;i<reg.length;i++){if(!reg[i].alias&&reg[i].family===entry.family)
+    return{fam:reg[i],forcedGen:entry.gen!=null?entry.gen:null};}
+  return null;
+}
+function genRangeOption(g,prevUntil){
+  var m=String(g.label||"").match(/(19|20)\d\d/);
+  var start=prevUntil!=null?prevUntil+1:(m?parseInt(m[0],10):null);
+  if(g.until>=9999){
+    if(start==null)return{value:"",label:"Semua tahun",rep:null};
+    return{value:start+"+",label:start+" ke atas",rep:start};
+  }
+  if(start==null||start>g.until)return{value:"sebelum "+(g.until+1),label:"sebelum "+(g.until+1),rep:g.until};
+  if(start===g.until)return{value:String(start),label:String(start),rep:start};
+  return{value:start+"-"+g.until,label:start+"-"+g.until,rep:start};
+}
+function modelYearOptions(text){
+  var f=findModelFamily(text);
+  if(!f)return[];
+  if(f.fam.single){
+    var lab=String(f.fam.single.label||"");
+    var r=lab.match(/\((\d{4})-(\d{4})\)/),u=lab.match(/\((\d{4}) ke atas\)/);
+    if(r)return[{value:r[1]+"-"+r[2],label:r[1]+"-"+r[2],rep:parseInt(r[1],10)}];
+    if(u)return[{value:u[1]+"+",label:u[1]+" ke atas",rep:parseInt(u[1],10)}];
+    return[{value:"",label:"Semua tahun",rep:null}];
+  }
+  var out=[],prev=null;
+  f.fam.gens.forEach(function(g,i){
+    if(f.forcedGen===null||f.forcedGen===i)out.push(genRangeOption(g,prev));
+    prev=g.until;
+  });
+  return out;
+}
+function tahunRepYear(tahun){
+  var t=String(tahun||"");
+  var m=t.match(/^sebelum (\d{4})$/);if(m)return parseInt(m[1],10)-1;
+  m=t.match(/^(\d{4})/);return m?parseInt(m[1],10):null;
+}
+function carDisplayName(car){
+  var name=String((car&&car.mobil)||"").trim();
+  var th=String((car&&car.tahun)||"").trim();
+  if(th&&!/\b(19|20)\d\d\b/.test(name))name=(name+" "+th.replace(/\+$/," ke atas")).trim();
+  return name;
+}
+function carDetectText(car){
+  var name=String((car&&car.mobil)||"");
+  if(/\b(19|20)\d\d\b/.test(name))return name; /* data lama: tahun masih di nama */
+  var rep=tahunRepYear(car&&car.tahun);
+  return rep?name+" "+rep:name;
+}
+function migrateCarYear(car){
+  if(!car||car.tahun)return car;
+  var m=String(car.mobil||"").match(/\b(19|20)\d\d\b/);
+  if(m){car.tahun=m[0];car.mobil=String(car.mobil).replace(m[0],"").replace(/\s+/g," ").trim();}
+  return car;
 }
 
 function letterFor(i){var s="";i=i+1;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;}
@@ -1305,7 +1374,7 @@ if(typeof module!=="undefined"&&module.exports){
   module.exports={detectModel:detectModel,sortedWork:sortedWork,workedPanels:workedPanels,
     geomFor:geomFor,PANELS:PANELS,letterFor:letterFor,centroid:centroid,workLine:workLine,
     detectCarTemplateProto:detectCarTemplateProto,templateShapes:templateShapes,
-    pickPanelFromIdData:pickPanelFromIdData,markerLayout:markerLayout,modelHelpText:modelHelpText,modelSuggestions:modelSuggestions,
+    pickPanelFromIdData:pickPanelFromIdData,markerLayout:markerLayout,modelHelpText:modelHelpText,modelSuggestions:modelSuggestions,modelYearOptions:modelYearOptions,carDisplayName:carDisplayName,carDetectText:carDetectText,migrateCarYear:migrateCarYear,
     setPointLetters:function(v){POINT_LETTERS=v;}};
 }
 /*PURE_END*/
@@ -1313,7 +1382,7 @@ if(typeof module!=="undefined"&&module.exports){
 /* ===== State & simpan ===== */
 var LS_KEY="sistemBengkelMobil.v1";
 var state={cars:[],paper:80,screen:"list",carId:null,view:"kiri",mode:"cat",filter:"semua",query:""};
-try{var saved=JSON.parse(localStorage.getItem(LS_KEY)||"{}");if(saved.cars)state.cars=saved.cars;if(saved.paper)state.paper=saved.paper;
+try{var saved=JSON.parse(localStorage.getItem(LS_KEY)||"{}");if(saved.cars){state.cars=saved.cars;state.cars.forEach(migrateCarYear);}if(saved.paper)state.paper=saved.paper;
   if(saved.geomV!==2){ /* titik lama ruang geometri lama -> 640x300 prototype */
     state.cars.forEach(function(c){(c.points||[]).forEach(function(p){
       if(p.view==="kiri"||p.view==="kanan"){p.x=Math.round(p.x*640/400);p.y=Math.round(p.y*300/180);}
@@ -1535,7 +1604,7 @@ function topSideTransform(det,g){
     matrix:"matrix(0 "+(-k)+" "+k+" 0 "+(320-cy*k)+" "+(150+cx*k)+")"};
 }
 function svgDiagram(car,view,interactive){
-  var det=detectModel(car.mobil),g=geomFor(view,det.template,det.family,det.imgId);
+  var det=detectModel(carDetectText(car)),g=geomFor(view,det.template,det.family,det.imgId);
   var panelType=panelState(car);
   /* Layar tap digedein (user 2026-12-23): viewBox di-crop ke bodi mobil
      + ruang badge, jadi tampak depan/belakang/atas yang bodinya sempit
@@ -1671,7 +1740,7 @@ function idmapData(g){
   return IDMAP_DATA[g.key];
 }
 function panelAt(car,view,x,y){
-  var det=detectModel(car.mobil),g=geomFor(view,det.template,det.family,det.imgId);
+  var det=detectModel(carDetectText(car)),g=geomFor(view,det.template,det.family,det.imgId);
   var tx=g.mirror?640-x:x;
   if(g.idmap){
     /* Model ID map: panel = warna di ID map. Tidak ada tebakan "label
@@ -1725,7 +1794,7 @@ function renderList(){
   var q=state.query.trim().toLowerCase().replace(/\s+/g,"");
   var cars=state.cars.filter(function(c){
     if(state.filter!=="semua"&&c.status!==state.filter)return false;
-    if(q&&(c.plat+" "+c.mobil+" "+c.pemilik).toLowerCase().replace(/\s+/g,"").indexOf(q)<0)return false;
+    if(q&&(c.plat+" "+carDisplayName(c)+" "+c.pemilik).toLowerCase().replace(/\s+/g,"").indexOf(q)<0)return false;
     return true;
   }).sort(function(a,b){return (b.masuk||"").localeCompare(a.masuk||"");});
   var info=appInfo();
@@ -1741,7 +1810,7 @@ function renderList(){
     var nWork=sortedWork(c).length+(c.mesin||[]).length;
     h+='<div class="card"><div class="row" data-open="'+c.id+'" style="cursor:pointer"><div class="grow">'+
       '<div class="plat">'+esc(c.plat||"Tanpa Plat")+'</div>'+
-      '<div class="mut">'+esc(c.mobil||"-")+(c.warna?" \u00B7 "+esc(c.warna):"")+'</div>'+
+      '<div class="mut">'+esc(carDisplayName(c)||"-")+(c.warna?" \u00B7 "+esc(c.warna):"")+'</div>'+
       '<div class="mut">'+esc(c.pemilik||"-")+(c.hp?" \u00B7 "+esc(c.hp):"")+' \u00B7 masuk '+fmtDate(c.masuk)+'</div>'+
       (nWork?'<div class="mut">'+nWork+' pekerjaan</div>':'')+
       '</div><span class="badge st-'+c.status+'">'+STATUS[c.status]+'</span></div>'+
@@ -1763,7 +1832,7 @@ function renderList(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-print]"),function(b){
     b.onclick=function(){state.carId=b.getAttribute("data-print");state.screen="print";render();};});
   document.getElementById("btnAdd").onclick=function(){
-    var c={id:uid(),plat:"",mobil:"",warna:"",pemilik:"",hp:"",masuk:new Date().toISOString(),
+    var c={id:uid(),plat:"",mobil:"",tahun:"",warna:"",pemilik:"",hp:"",masuk:new Date().toISOString(),
       target:"",odo:"",bensin:"",barang:"",catatan:"",status:"antre",panelJobs:[],points:[],mesin:[]};
     state.cars.push(c);save();openCar(c.id);};
   document.getElementById("btnUpdate").onclick=function(){
@@ -1780,9 +1849,24 @@ var MODE_HINT={ganti:"Tap panel yang diganti panelnya. Tap lagi buat batalin. Te
 function field(id,label,val,ph,type){
   return '<div><label>'+label+'</label><input id="f_'+id+'" type="'+(type||"text")+'" value="'+esc(val)+'" placeholder="'+esc(ph||"")+'"></div>';
 }
+function tahunOptionsHtml(c){
+  var opts=modelYearOptions(c.mobil),cur=String(c.tahun||""),h="";
+  var seen={};
+  function opt(v,label){if(seen[v])return;seen[v]=1;
+    h+='<option value="'+esc(v)+'"'+(cur===v?" selected":"")+'>'+esc(label)+'</option>';}
+  opt("","Belum tahu");
+  if(opts.length){h+='<optgroup label="Rentang generasi">';
+    opts.forEach(function(o){opt(o.value,o.label);});h+='</optgroup>';}
+  h+='<optgroup label="Tahun spesifik">';
+  var now=new Date().getFullYear()+1;
+  for(var y=now;y>=1990;y--)opt(String(y),String(y));
+  h+='</optgroup>';
+  if(cur&&!seen[cur])h='<option value="'+esc(cur)+'" selected>'+esc(cur)+'</option>'+h;
+  return h;
+}
 function renderDetail(){
   var c=carById(state.carId);if(!c){state.screen="list";renderList();return;}
-  var det=detectModel(c.mobil);
+  var det=detectModel(carDetectText(c));
   var items=sortedWork(c);
   var h='<div class="wrap"><button class="backBtn" id="btnBack">\u2190 Daftar Mobil</button>'+
     '<div class="plat">'+esc(c.plat||"Mobil Baru")+'</div>'+
@@ -1790,10 +1874,11 @@ function renderDetail(){
       return '<button data-st="'+st+'" class="'+(c.status===st?"on":"")+'">'+STATUS[st]+'</button>';}).join("")+'</div>'+
     '<div class="card"><h2>Data Mobil</h2>'+
     '<div class="grid2">'+field("plat","Plat Nomor *",c.plat,"")+field("warna","Warna",c.warna,"")+'</div>'+
-    '<div class="suggestWrap">'+field("mobil","Jenis Mobil (tulis bebas, pakai tahun)",c.mobil,"")+
+    '<div class="mobilRow"><div class="suggestWrap">'+field("mobil","Jenis Mobil",c.mobil,"")+
     '<div class="suggestBox" id="mobilSuggest" style="display:none"></div></div>'+
+    '<div><label>Tahun</label><select id="f_tahun">'+tahunOptionsHtml(c)+'</select></div></div>'+
     (c.mobil?'<div class="genBox'+(det.needYear||!det.known?" warn":"")+'">Gambar: '+esc(det.display)+
-      (det.needYear?'<br>Tambahkan tahun biar gambarnya pas, mis. "'+esc(c.mobil)+' 2019".':"")+
+      (det.needYear?'<br>Pilih rentang tahun di box Tahun biar gambarnya pas.':"")+
       (!det.known?'<br>Model belum dikenal, pakai gambar umum. Ketik nama modelnya, pilihan yang cocok muncul di bawah kolom Jenis Mobil.':"")+'</div>':"")+
     '<div class="grid2">'+field("pemilik","Pemilik",c.pemilik,"Nama pemilik")+field("hp","No HP / WA",c.hp,"08xx","tel")+'</div>'+
     field("masuk","Tanggal Masuk",toLocalInput(c.masuk),"","datetime-local")+
@@ -1866,7 +1951,10 @@ function renderDetail(){
           b.onmousedown=b.ontouchstart=function(ev){
             ev.preventDefault();
             var ym=String(el.value).match(/\b(19|20)\d\d\b/);
-            c.mobil=(b.getAttribute("data-sug")+(ym?" "+ym[0]:"")).toUpperCase();
+            if(ym)c.tahun=ym[0];
+            c.mobil=b.getAttribute("data-sug").toUpperCase();
+            if(c.tahun&&!/^\d{4}$/.test(c.tahun)&&
+               !modelYearOptions(c.mobil).some(function(o){return o.value===c.tahun;}))c.tahun="";
             save();renderDetail();
             var inp=document.getElementById("f_mobil");
             if(inp){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}}
@@ -1876,9 +1964,13 @@ function renderDetail(){
       el.addEventListener("input",showSug);
       el.addEventListener("focus",showSug);
       el.addEventListener("blur",function(){setTimeout(function(){sugBox.style.display="none";},150);});
-      el.onchange=function(){renderDetail();};
+      el.onchange=function(){migrateCarYear(c);
+        if(c.tahun&&!/^\d{4}$/.test(c.tahun)&&
+           !modelYearOptions(c.mobil).some(function(o){return o.value===c.tahun;}))c.tahun="";
+        save();renderDetail();};
     }
   });
+  document.getElementById("f_tahun").onchange=function(e){c.tahun=e.target.value;save();renderDetail();};
   document.getElementById("f_masuk").onchange=function(e){
     var d=new Date(e.target.value);if(!isNaN(d)){c.masuk=d.toISOString();save();}};
   Array.prototype.forEach.call(document.querySelectorAll("[data-mode]"),function(b){
@@ -1890,7 +1982,7 @@ function renderDetail(){
     var pt=svg.createSVGPoint();pt.x=ev.clientX;pt.y=ev.clientY;
     var loc=pt.matrixTransform(svg.getScreenCTM().inverse());
     if(state.view==="atas"){ /* layar atas hadap samping: balik ke koordinat asal */
-      var det2=detectModel(c.mobil),g2=geomFor(state.view,det2.template,det2.family,det2.imgId);
+      var det2=detectModel(carDetectText(c)),g2=geomFor(state.view,det2.template,det2.family,det2.imgId);
       loc=topSideTransform(det2,g2).inv(loc.x,loc.y);
     }
     var panel=panelAt(c,state.view,loc.x,loc.y);
@@ -2017,7 +2109,7 @@ function makePattern(kind,proto){
   return x.createPattern(pc,"repeat");
 }
 function drawDiagramCanvas(ctx,car,view,x,y,w){
-  var det=detectModel(car.mobil),g=geomFor(view,det.template,det.family,det.imgId);
+  var det=detectModel(carDetectText(car)),g=geomFor(view,det.template,det.family,det.imgId);
   var xf=view==="atas"?topSideTransform(det,g):null;
   var scale=w/640,h=300*scale;
   ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
@@ -2247,7 +2339,7 @@ function renderLabel(car,paperMm){
   ctx.fillText(plate,W/2,y);
   ctx.fillStyle="#111";
   y+=Math.round(20*s);
-  var carLine=[car.mobil,car.warna].filter(Boolean).join(" \u00B7 ").toUpperCase();
+  var carLine=[carDisplayName(car),car.warna].filter(Boolean).join(" \u00B7 ").toUpperCase();
   if(carLine){
     var px=fs(30);ctx.font="800 "+px+"px Arial,Helvetica,sans-serif";
     if(ctx.measureText(carLine).width<=CW)text(carLine,30,true,"center");
