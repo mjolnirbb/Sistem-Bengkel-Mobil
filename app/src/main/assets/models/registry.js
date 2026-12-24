@@ -122,6 +122,7 @@ var MODEL_REGISTRY=[
   {family:"vios",match:["vios"],hint:"Vios",fallbackGen:0,
     gens:[
       {id:"vios-2013",label:"Vios (2013-2022)",until:9999}]},
+  {family:"city-hatchback",match:[["city","hatchback"]],hint:"City Hatchback",single:{id:"city-hatchback",label:"Honda City Hatchback (2021 ke atas)"}},
   {family:"city",match:["city"],hint:"City",fallbackGen:0,
     gens:[
       {id:"city-2014",label:"City (2014-2019)",until:9999}]},
@@ -187,5 +188,16 @@ var MODEL_REGISTRY=[
   {family:"airev",match:["airev",["air","ev"]],hint:"Wuling Air ev",single:{id:"wuling-airev",label:"Wuling Air ev (2022 ke atas)"}},
   {family:"binguo",match:["binguo"],hint:"Wuling Binguo",single:{id:"wuling-binguo",label:"Wuling BinguoEV (2023 ke atas)"}},
   {family:"atto",match:["atto"],hint:"BYD Atto 3",single:{id:"byd-atto3",label:"BYD Atto 3 (2024 ke atas)"}},
-  {family:"dolphin",match:["dolphin"],hint:"BYD Dolphin",single:{id:"byd-dolphin",label:"BYD Dolphin (2024 ke atas)"}}
+  {family:"dolphin",match:["dolphin"],hint:"BYD Dolphin",single:{id:"byd-dolphin",label:"BYD Dolphin (2024 ke atas)"}},
+  {family:"cloud",match:["cloud"],hint:"Wuling Cloud EV",single:{id:"wuling-cloud",label:"Wuling Cloud EV (2024 ke atas)"}},
+  {family:"byd-m6",match:[["byd","m6"],"m6"],hint:"BYD M6",single:{id:"byd-m6",label:"BYD M6 (2024 ke atas)"}},
+  {family:"seal",match:["seal"],hint:"BYD Seal",single:{id:"byd-seal",label:"BYD Seal (2024 ke atas)"}},
+  {family:"ioniq5",match:["ioniq5",["ioniq","5"]],hint:"Hyundai Ioniq 5",single:{id:"hyundai-ioniq5",label:"Hyundai Ioniq 5 (2022 ke atas)"}},
+  {family:"kona",match:["kona"],hint:"Hyundai Kona Electric",single:{id:"hyundai-kona-electric",label:"Hyundai Kona Electric (2024 ke atas)"}},
+  {family:"omoda",match:["omoda"],hint:"Chery Omoda E5",single:{id:"chery-omoda-e5",label:"Chery Omoda E5 (2024 ke atas)"}},
+  {family:"alvez",match:["alvez"],hint:"Wuling Alvez",single:{id:"wuling-alvez",label:"Wuling Alvez (2023 ke atas)"}},
+  {family:"tiggo8",match:[["tiggo","8"],"tiggo8"],hint:"Chery Tiggo 8",single:{id:"chery-tiggo8",label:"Chery Tiggo 8 Pro (2022 ke atas)"}},
+  {family:"palisade",match:["palisade"],hint:"Hyundai Palisade",single:{id:"hyundai-palisade",label:"Hyundai Palisade (2021 ke atas)"}},
+  {family:"carnival",match:["carnival"],hint:"Kia Carnival",single:{id:"kia-carnival",label:"Kia Carnival (2022 ke atas)"}},
+  {family:"mg-zs",match:[["mg","zs"]],hint:"MG ZS",single:{id:"mg-zs",label:"MG ZS (2021 ke atas)"}}
 ];
