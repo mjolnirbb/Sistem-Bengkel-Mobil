@@ -39,6 +39,7 @@
    =================================================================== */
 var MODEL_REGISTRY=[
   /* --- alias: harus di atas model induk --- */
+  {family:"xpander-cross",match:[["xpander","cross"]],hint:"Xpander Cross",single:{id:"xpander-cross",label:"Xpander Cross (2019 ke atas)"}},
   {alias:"xpander",match:["xpander"],family:"livina",gen:2,hint:"Xpander",note:"Xpander (bentuk Livina All New)"},
   {alias:"veloz",match:["veloz"],family:"avanza",hint:"Veloz",note:"Veloz (bentuk Avanza)"},
   {alias:"xenia",match:["xenia"],family:"avanza",hint:"Xenia",note:"Xenia (bentuk Avanza)"},
@@ -70,11 +71,13 @@ var MODEL_REGISTRY=[
       {id:"innova-reborn",label:"Innova Reborn (2016-2022)",until:2022},
       {id:"innova-zenix",label:"Innova Zenix (2023 ke atas)",until:9999}]},
 
-  {family:"fortuner",match:["fortuner"],hint:"Fortuner",fallbackGen:0,
+  {family:"fortuner",match:["fortuner"],hint:"Fortuner",fallbackGen:1,
     gens:[
-      {id:"fortuner-2016",label:"Fortuner (2016 ke atas)",until:9999}]}, /* generasi lama menyusul */
-  {family:"pajero",match:[["pajero","sport"],"pajerosport"],hint:"Pajero Sport",fallbackGen:0,
+      {id:"fortuner-2005",label:"Fortuner lama (2005-2015)",until:2015},
+      {id:"fortuner-2016",label:"Fortuner (2016 ke atas)",until:9999}]},
+  {family:"pajero",match:[["pajero","sport"],"pajerosport"],hint:"Pajero Sport",fallbackGen:1,
     gens:[
+      {id:"pajero-sport-2009",label:"Pajero Sport lama (2009-2015)",until:2015},
       {id:"pajero-sport-2016",label:"Pajero Sport (2016 ke atas)",until:9999}]},
   {family:"hilux",match:["hilux"],hint:"Hilux",fallbackGen:0,
     gens:[
@@ -93,6 +96,7 @@ var MODEL_REGISTRY=[
     gens:[
       {id:"jazz-ge8",label:"Jazz GE8 (2008-2013)",until:2013},
       {id:"jazz-gk5",label:"Jazz GK5 (2014-2021)",until:9999}]},
+  {family:"yaris-cross",match:[["yaris","cross"]],hint:"Yaris Cross",single:{id:"yaris-cross",label:"Yaris Cross (2023 ke atas)"}},
   {family:"yaris",match:["yaris"],hint:"Yaris",fallbackGen:1,
     gens:[
       {id:"yaris-2014",label:"Yaris (2014-2020)",until:2020},
@@ -106,8 +110,9 @@ var MODEL_REGISTRY=[
     gens:[
       {id:"brv-2016",label:"BR-V (2016-2021)",until:2021},
       {id:"brv-2022",label:"BR-V baru (2022 ke atas)",until:9999}]},
-  {family:"crv",match:["crv",["cr","v"]],hint:"CR-V",fallbackGen:0,
+  {family:"crv",match:["crv",["cr","v"]],hint:"CR-V",fallbackGen:1,
     gens:[
+      {id:"crv-2012",label:"CR-V (2012-2016)",until:2016},
       {id:"crv-2017",label:"CR-V (2017-2022)",until:9999}]},
 
   {family:"ertiga",match:["ertiga"],hint:"Ertiga",fallbackGen:1,
@@ -120,9 +125,11 @@ var MODEL_REGISTRY=[
   {family:"city",match:["city"],hint:"City",fallbackGen:0,
     gens:[
       {id:"city-2014",label:"City (2014-2019)",until:9999}]},
-  {family:"civic",match:["civic"],hint:"Civic",fallbackGen:0,
+  {family:"civic",match:["civic"],hint:"Civic",fallbackGen:1,
     gens:[
+      {id:"civic-2012",label:"Civic (2012-2015)",until:2015},
       {id:"civic-2016",label:"Civic (2016-2021)",until:9999}]},
+  {family:"corolla-cross",match:[["corolla","cross"]],hint:"Corolla Cross",single:{id:"corolla-cross",label:"Corolla Cross (2020 ke atas)"}},
   {family:"altis",match:["altis",["corolla","altis"]],hint:"Corolla Altis",fallbackGen:0,
     gens:[
       {id:"altis-2014",label:"Corolla Altis (2014-2018)",until:9999}]},
@@ -137,17 +144,24 @@ var MODEL_REGISTRY=[
   {family:"seltos",match:["seltos"],hint:"Seltos",single:{id:"seltos",label:"Kia Seltos (2020 ke atas)"}},
   {family:"sonet",match:["sonet"],hint:"Sonet",single:{id:"sonet",label:"Kia Sonet (2021 ke atas)"}},
   {family:"ignis",match:["ignis"],hint:"Ignis",single:{id:"ignis",label:"Ignis (2017 ke atas)"}},
+  {family:"freed",match:["freed"],hint:"Freed",single:{id:"freed",label:"Honda Freed (2009-2019)"}},
+  {family:"sienta",match:["sienta"],hint:"Sienta",single:{id:"sienta",label:"Toyota Sienta (2016-2022)"}},
+  {family:"evalia",match:["evalia"],hint:"Evalia",single:{id:"evalia",label:"Nissan Evalia (2012-2019)"}},
   {family:"confero",match:["confero"],hint:"Confero",single:{id:"confero",label:"Confero (2017 ke atas)"}},
   {family:"almaz",match:["almaz"],hint:"Almaz",single:{id:"almaz",label:"Almaz (2019 ke atas)"}},
   {family:"cortez",match:["cortez"],hint:"Cortez",single:{id:"cortez",label:"Cortez (2018 ke atas)"}},
   {family:"mobilio",match:["mobilio"],hint:"Mobilio",single:{id:"mobilio",label:"Mobilio (2014-2021)"}},
-  {family:"agya",match:["agya"],hint:"Agya",single:{id:"agya",label:"Agya 2023 ke atas"}},
+  {family:"agya",match:["agya"],hint:"Agya",fallbackGen:1,
+    gens:[
+      {id:"agya-2013",label:"Agya lama (2013-2022)",until:2022},
+      {id:"agya",label:"Agya 2023 ke atas",until:9999}]},
   {alias:"ayla",match:["ayla"],family:"agya",hint:"Ayla",note:"Ayla (gambar Agya, bentuk sama)"},
   {family:"sigra",match:["sigra"],hint:"Sigra",single:{id:"sigra",label:"Sigra / Calya"}},
   {alias:"calya",match:["calya"],family:"sigra",hint:"Calya",note:"Calya (gambar Sigra, bentuk sama)"},
   {family:"brio",match:["brio"],hint:"Brio",single:{id:"brio",label:"Brio"}},
   {family:"baleno",match:["baleno"],hint:"Baleno",single:{id:"baleno",label:"Baleno Hatchback (2017 ke atas)"}},
   {family:"sirion",match:["sirion"],hint:"Sirion",single:{id:"sirion",label:"Sirion (2018 ke atas)"}},
+  {family:"granmax-minibus",match:[["gran","max","minibus"],["granmax","minibus"],["gran","max","blind"],["granmax","blind"]],hint:"Gran Max Minibus",single:{id:"granmax-minibus",label:"Gran Max Minibus"}},
   {family:"granmax",match:["granmax",["gran","max"]],hint:"Gran Max",single:{id:"granmax-pickup",label:"Gran Max Pickup"}},
   {family:"carry",match:["carry"],hint:"Carry",single:{id:"carry-pickup",label:"Carry Pickup"}},
   {family:"traga",match:["traga"],hint:"Traga",single:{id:"traga",label:"Isuzu Traga Pickup"}},
