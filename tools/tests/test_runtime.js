@@ -12,7 +12,10 @@ function t(name,cond,extra){if(cond){ok++;}else{fail++;console.log('GAGAL:',name
 
 // 1. deteksi model == perilaku lama (implementasi acuan di legacy_detect.js)
 const legacy=(()=>{const m={exports:{}};new Function('module',fs.readFileSync(path.join(__dirname,'legacy_detect.js'),'utf8'))(m);return m.exports;})();
-const names=['livina','grand livina','livina xv','nissan livina all new','xpander','xpander ultimate','mitsubishi xpander cross','veloz','avanza','avanza g','grand avanza','grand new avanza','avanza veloz','terios','daihatsu terios','rush','toyota rush trd','innova','kijang innova','innova reborn','innova zenix','zenix','kijang','agya','toyota agya gr sport','ayla','daihatsu ayla x','sigra','calya','toyota calya','brio','honda brio rs','granmax','gran max','daihatsu gran max pu','carry','suzuki carry pickup','mobilio','pajero sport','fortuner','','   ','avanzaa','rushh','x-trail','AVANZA 2015','Avanza2015','innova 2.4 G'];
+// Nama yang deteksinya memang berubah dari legacy (generasi baru dikenal /
+// tahun eksplisit menang atas alias) tidak dibandingkan ke legacy di sini;
+// dicek eksplisit per generasi di 1a di bawah.
+const names=['livina','grand livina','livina xv','veloz','avanza','avanza g','grand avanza','grand new avanza','avanza veloz','terios','daihatsu terios','rush','toyota rush trd','innova','kijang innova','kijang','sigra','calya','toyota calya','brio','honda brio rs','granmax','gran max','daihatsu gran max pu','carry','suzuki carry pickup','mobilio','','   ','avanzaa','rushh','AVANZA 2015','Avanza2015','innova 2.4 G'];
 const years=['','2003','2004','2008','2011','2012','2013','2014','2015','2017','2018','2019','2021','2022','2023','2024',"th 15","'16",'tahun 2020','1999'];
 let nCase=0;
 names.forEach(n=>years.forEach(y=>{
@@ -23,6 +26,20 @@ names.forEach(n=>years.forEach(y=>{
   t('detect "'+text+'"',JSON.stringify(pick(r))===JSON.stringify(exp),JSON.stringify(pick(r))+' != '+JSON.stringify(exp));
 }));
 console.log(nCase+' kasus deteksi dibandingkan dengan implementasi lama');
+
+// 1a. deteksi yang berubah dari legacy: generasi baru + tahun eksplisit menang
+[['Agya 2015','agya-2013'],['Agya 2023','agya'],['Toyota Agya GR Sport 2024','agya'],
+ ['Ayla 2016','agya-2013'],['Daihatsu Ayla X 2023','agya'],
+ ['Fortuner 2010','fortuner-2005'],['Fortuner VRZ 2019','fortuner-2016'],
+ ['Pajero Sport 2012','pajero-sport-2009'],['Pajero Sport Dakar 2020','pajero-sport-2016'],
+ ['Mitsubishi Xpander Cross 2021','xpander-cross'],['Nissan X-Trail 2016','xtrail'],
+ ['Xpander 2015','livina-grand-facelift'],['Xpander Ultimate 2020','livina-allnew'],
+ ['Nissan Livina All New 2015','livina-grand-facelift'],['Nissan Livina All New 2021','livina-allnew'],
+ ['Innova Reborn 2014','innova-awal'],['Innova Reborn 2019','innova-reborn'],
+ ['Innova Zenix 2019','innova-reborn'],['Innova Zenix 2023','innova-zenix'],['Zenix 2023','innova-zenix']].forEach(([text,id])=>{
+  const r=M.detectModel(text);
+  t('detect "'+text+'" -> '+id,r.known&&r.imgId===id,JSON.stringify(r));
+});
 
 // 1e. model baru kini dikenal (Civic, Vios, City, Altis, Stargazer, Creta, Xforce, Seltos, Sonet)
 [['Civic Turbo 2018','civic-2016'],['civic','civic-2016'],['Honda Civic 2020','civic-2016'],
