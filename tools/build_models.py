@@ -314,6 +314,15 @@ def build_art_view(model_dir, mid, view, spec, notes):
 
     assign_b_pillar(lab, bg, owner, panel_labels, excl_labels, view, spec, notes, what)
 
+    if view == "atas":
+        # Tiang tengah (22/23) hanya panel tampak samping. Di tampak
+        # atas stripnya adalah bagian pintu/atap, bukan panel sendiri
+        # (March/Mazda2 sempat punya 22/23 di atas, satu-satunya).
+        for n in (22, 23):
+            if panel_labels.pop(n, None):
+                notes.append("INFO %s: tiang tengah panel %d di tampak atas dibuang "
+                             "(tiang tengah hanya tampak samping)" % (what, n))
+
     # --- gambar ID map & exclude
     idimg = np.zeros((h, w, 3), np.uint8)
     for n in sorted(panel_labels):
@@ -758,6 +767,14 @@ def build_prebuilt_view(model_dir, mid, view, spec, notes=None):
             if notes is not None:
                 notes.append("INFO %s: titik nomor panel %s di luar panelnya, dipindah otomatis ke %s" % (what, n, m["c"]))
         panels[n] = m
+    if view == "atas":
+        for n in ("22", "23"):
+            m = panels.pop(n, None)
+            if m:
+                idimg[(idimg == np.array(m["rgb"])).all(axis=2)] = 0
+                if notes is not None:
+                    notes.append("INFO %s: tiang tengah panel %s di tampak atas dibuang "
+                                 "(tiang tengah hanya tampak samping)" % (what, n))
     out["panels"] = panels
     # rapikan ID map terhadap garisnya (arsiran tidak keluar garis dan penuh sampai garis)
     inkarr = np.array(Image.open(os.path.join(model_dir, f["line"])).convert("RGBA"))[..., 3] >= 128

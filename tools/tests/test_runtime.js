@@ -155,5 +155,39 @@ function layoutStats(L){
   t('per-tampak: badge kiri hanya 12 lama',M.markerLayout(c,g,'kiri').map(m=>m.id).join()=='12');
 })();
 
+
+// 7. audit UX 110: normalisasi data lama, saran varian, hitungan, urutan ganti<cat
+(function(){
+  const cars=M.normalizeCarsData([
+    {id:'a',plat:123,mobil:'Avanza 2015',status:'ngawur',masuk:'rusak',
+     panelJobs:[{panel:5,type:'cat',view:'kiri'},{panel:5,type:'cat',view:'kiri'},
+       {panel:99,type:'cat'},{panel:5,type:'ganti',view:'kiri'},{panel:'7',type:'poles',view:'salah'}],
+     points:[{panel:7,type:'ngesol',view:'kiri',x:9999,y:-5},{panel:7,type:'cat',view:'kiri',x:1,y:1}],
+     mesin:[' Ganti oli ','ganti oli',''],lainnya:['GANTI OLI','Cuci','cuci']},
+    null,'rusak',
+    {id:'a',plat:'B 1',mobil:'Brio'}]);
+  t('normalisasi: data rusak dibuang, id dobel diganti',cars.length===2&&cars[0].id!==cars[1].id);
+  t('normalisasi: field jadi string, status asing antre, tahun pindah box',
+    cars[0].plat==='123'&&cars[0].status==='antre'&&cars[0].mobil==='Avanza'&&cars[0].tahun==='2015');
+  t('normalisasi: panelJobs valid+dedupe',cars[0].panelJobs.length===3,JSON.stringify(cars[0].panelJobs));
+  t('normalisasi: titik valid+dijepit',cars[0].points.length===1&&cars[0].points[0].x===640&&cars[0].points[0].y===0);
+  t('normalisasi: mesin/lainnya dedupe lintas daftar',
+    cars[0].mesin.join()+'|'+cars[0].lainnya.join()==='Ganti oli|Cuci',
+    cars[0].mesin.join()+'|'+cars[0].lainnya.join());
+  t('mobil kosong hantu terdeteksi',M.carIsEmpty({plat:'',mobil:'',panelJobs:[],points:[],mesin:[],lainnya:[]})&&
+    !M.carIsEmpty({plat:'B 1',panelJobs:[],points:[],mesin:[],lainnya:[]}));
+  const c={panelJobs:[{panel:5,type:'cat',view:'kiri'},{panel:5,type:'ganti',view:'kiri'}],
+    points:[{panel:7,type:'ngesol',view:'kiri',x:1,y:1}],mesin:['Oli'],lainnya:['Cuci','Kaca film']};
+  t('hitungan kartu termasuk lainnya',M.workCount(c)===6,String(M.workCount(c)));
+  const order=M.sortedWork(c).filter(i=>i.kind==='panel').map(i=>i.type).join(',');
+  t('daftar: ganti sebelum cat full panel sama',order==='ganti,cat',order);
+  t('saran: varian dipertahankan',M.suggestionApply('TOYOTA AVANZA VELOZ 1.5 Q 2019','Avanza')==='AVANZA VELOZ 1.5 Q',
+    M.suggestionApply('TOYOTA AVANZA VELOZ 1.5 Q 2019','Avanza'));
+  t('saran: ketikan sebagian tidak dobel',M.suggestionApply('AVAN','Avanza')==='AVANZA');
+  t('saran: trim dipertahankan',M.suggestionApply('HONDA BRIO RS','Brio')==='BRIO RS');
+  t('saran: merek di hint tidak dobel',M.suggestionApply('FORD RANGER WILDTRAK','Ford Ranger')==='FORD RANGER WILDTRAK',
+    M.suggestionApply('FORD RANGER WILDTRAK','Ford Ranger'));
+})();
+
 console.log(`${ok} lulus, ${fail} gagal`);
 process.exit(fail?1:0);

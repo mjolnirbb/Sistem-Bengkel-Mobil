@@ -149,5 +149,17 @@ check("atas: pilar melintang tengah jadi putih", c2[130, 200] == 0)
 check("atas: quarter depan jadi pintu belakang", c2[80, 140] == 7 and c2[180, 135] == 9)
 check("atas: permukaan miring bumper jadi bagasi", c2[160, 200] == 12 and c2[190, 200] == 13)
 
+
+# ---- tiang tengah 22/23 hanya tampak samping, bukan atas
+with tempfile.TemporaryDirectory() as d:
+    toy_art(os.path.join(d, "a.png"))
+    sp = {"art": "a.png", "panels": {"5": [[25, 75]], "22": [[50, 50]], "7": [[75, 50]]},
+          "exclude": [[27, 40]]}
+    (e7, _i7), _n7 = run(sp, d, view="atas")
+    check("atas: tiang tengah 22 dibuang", set(e7["idmap"]["panels"]) == {"5", "7"},
+          str(sorted(e7["idmap"]["panels"])))
+    (e8, _i8), _n8 = run(sp, d, view="kiri")
+    check("kiri: tiang tengah 22 tetap ada", "22" in e8["idmap"]["panels"])
+
 print("%d lulus, %d gagal" % (ok, fail))
 sys.exit(1 if fail else 0)
