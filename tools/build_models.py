@@ -1012,8 +1012,22 @@ def check_pack_fresh(pack):
     if set(a) != set(b):
         return "daftar model beda: %s" % sorted(set(a) ^ set(b))
     for m in b:
-        if a[m] != b[m]:
+        if set(a[m]) != set(b[m]):
             return "isi model %s beda dari car-models/%s/model.json" % (m, m)
+        for v in b[m]:
+            ea, eb = a[m][v], b[m][v]
+            if ea["rect"] != eb["rect"] or ea["trim"] != eb["trim"] or \
+                    set(ea["panels"]) != set(eb["panels"]):
+                return "isi model %s beda dari car-models/%s/model.json" % (m, m)
+            for n in eb["panels"]:
+                # Titik nomor ("c", pole) tidak dibandingkan: EDT scipy
+                # berubah antar versi dan titiknya bisa melompat ke lobus
+                # lain panel yang sama (Camry atas 81,4 vs 81,2; Jazz GK5
+                # atas panel 12 43,5 vs 66,2) sehingga --check di CI gagal
+                # palsu. Identitas panel (set panel + warna + rect + trim)
+                # tetap dibandingkan persis.
+                if ea["panels"][n]["rgb"] != eb["panels"][n]["rgb"]:
+                    return "isi model %s beda dari car-models/%s/model.json" % (m, m)
     return None
 
 

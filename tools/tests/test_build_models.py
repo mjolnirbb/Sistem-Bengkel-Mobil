@@ -161,5 +161,22 @@ with tempfile.TemporaryDirectory() as d:
     (e8, _i8), _n8 = run(sp, d, view="kiri")
     check("kiri: tiang tengah 22 tetap ada", "22" in e8["idmap"]["panels"])
 
+
+# ---- check_pack_fresh: titik nomor geser tipis antar versi scipy bukan stale
+with tempfile.TemporaryDirectory() as d:
+    pack_path = os.path.join(d, "pack.js")
+    def _entry(cy):
+        return {"kiri": {"rect": [0, 0, 640, 300],
+                         "idmap": {"panels": {"9": {"rgb": [1, 2, 3], "c": [13.0, cy]}}}}}
+    with open(pack_path, "w") as f:
+        f.write("var MODEL_PACK=" + json.dumps({"camry": _entry(81.4)}) + ";")
+    _old_pack = B.PACK
+    B.PACK = pack_path
+    try:
+        check("check: pole geser antar versi scipy lolos", B.check_pack_fresh({"camry": _entry(66.2)}) is None)
+        check("check: warna panel beda gagal", B.check_pack_fresh({"camry": {"kiri": {"rect": [0, 0, 640, 300], "idmap": {"panels": {"9": {"rgb": [9, 9, 9], "c": [13.0, 81.4]}}}}}}) is not None)
+    finally:
+        B.PACK = _old_pack
+
 print("%d lulus, %d gagal" % (ok, fail))
 sys.exit(1 if fail else 0)
