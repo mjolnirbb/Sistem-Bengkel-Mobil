@@ -97,8 +97,9 @@ var MODEL_REGISTRY=[
       {id:"jazz-ge8",label:"Jazz GE8 (2008-2013)",until:2013},
       {id:"jazz-gk5",label:"Jazz GK5 (2014-2021)",until:9999}]},
   {family:"yaris-cross",match:[["yaris","cross"]],hint:"Yaris Cross",single:{id:"yaris-cross",label:"Yaris Cross (2023 ke atas)"}},
-  {family:"yaris",match:["yaris"],hint:"Yaris",fallbackGen:1,
+  {family:"yaris",match:["yaris"],hint:"Yaris",fallbackGen:2,
     gens:[
+      {id:"yaris-2006",label:"Yaris bakpao (2006-2013)",until:2013},
       {id:"yaris-2014",label:"Yaris (2014-2020)",until:2020},
       {id:"yaris-2021",label:"Yaris (2021 ke atas)",until:9999}]},
 
@@ -110,10 +111,11 @@ var MODEL_REGISTRY=[
     gens:[
       {id:"brv-2016",label:"BR-V (2016-2021)",until:2021},
       {id:"brv-2022",label:"BR-V baru (2022 ke atas)",until:9999}]},
-  {family:"crv",match:["crv",["cr","v"]],hint:"CR-V",fallbackGen:1,
+  {family:"crv",match:["crv",["cr","v"]],hint:"CR-V",fallbackGen:2,
     gens:[
       {id:"crv-2012",label:"CR-V (2012-2016)",until:2016},
-      {id:"crv-2017",label:"CR-V (2017-2022)",until:9999}]},
+      {id:"crv-2017",label:"CR-V (2017-2022)",until:2022},
+      {id:"crv-2023",label:"CR-V baru (2023 ke atas)",until:9999}]},
 
   {family:"ertiga",match:["ertiga"],hint:"Ertiga",fallbackGen:1,
     gens:[
@@ -159,7 +161,10 @@ var MODEL_REGISTRY=[
   {alias:"ayla",match:["ayla"],family:"agya",hint:"Ayla",note:"Ayla (gambar Agya, bentuk sama)"},
   {family:"sigra",match:["sigra"],hint:"Sigra",single:{id:"sigra",label:"Sigra / Calya"}},
   {alias:"calya",match:["calya"],family:"sigra",hint:"Calya",note:"Calya (gambar Sigra, bentuk sama)"},
-  {family:"brio",match:["brio"],hint:"Brio",single:{id:"brio",label:"Brio"}},
+  {family:"brio",match:["brio"],hint:"Brio",fallbackGen:1,
+    gens:[
+      {id:"brio-2012",label:"Brio lama (2012-2017)",until:2017},
+      {id:"brio",label:"Brio (2018 ke atas)",until:9999}]},
   {family:"baleno",match:["baleno"],hint:"Baleno",single:{id:"baleno",label:"Baleno Hatchback (2017 ke atas)"}},
   {family:"sirion",match:["sirion"],hint:"Sirion",single:{id:"sirion",label:"Sirion (2018 ke atas)"}},
   {family:"granmax-minibus",match:[["gran","max","minibus"],["granmax","minibus"],["gran","max","blind"],["granmax","blind"]],hint:"Gran Max Minibus",single:{id:"granmax-minibus",label:"Gran Max Minibus"}},
@@ -202,5 +207,8 @@ var MODEL_REGISTRY=[
   {family:"mg-zs",match:[["mg","zs"]],hint:"MG ZS",single:{id:"mg-zs",label:"MG ZS (2021 ke atas)"}},
   {family:"hiace",match:["hiace"],hint:"Hiace",single:{id:"hiace",label:"Toyota Hiace Premio (2019 ke atas)"}},
   {family:"jimny",match:["jimny"],hint:"Jimny",single:{id:"jimny",label:"Suzuki Jimny (2018 ke atas)"}},
-  {family:"wrv",match:["wrv",["wr","v"]],hint:"WR-V",single:{id:"honda-wrv",label:"Honda WR-V (2022 ke atas)"}}
+  {family:"wrv",match:["wrv",["wr","v"]],hint:"WR-V",single:{id:"honda-wrv",label:"Honda WR-V (2022 ke atas)"}},
+  {family:"mazda2",match:["mazda2",["mazda","2"]],hint:"Mazda2",single:{id:"mazda2",label:"Mazda2 (2014-2023)"}},
+  {family:"march",match:["march"],hint:"Nissan March",single:{id:"march",label:"Nissan March (2010-2017)"}},
+  {family:"grand-vitara",match:[["grand","vitara"],"grandvitara"],hint:"Grand Vitara",single:{id:"grand-vitara",label:"Suzuki Grand Vitara (2006-2017)"}}
 ];
