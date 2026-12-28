@@ -1560,15 +1560,24 @@ function idmapHatchURI(g,panelId,type){
   if(!mask)return null;
   var cv=document.createElement("canvas");cv.width=mask.width;cv.height=mask.height;
   var cx=cv.getContext("2d");
-  if(type==="ganti"){ /* layar: arsir diagonal ungu, transparan di antaranya */
-    cx.strokeStyle="#9333ea";cx.lineWidth=Math.max(3,cv.width/160);cx.globalAlpha=0.95;
-    var step=Math.max(14,cv.width/42);
+  /* Layar tap = pola label cetak persis, satu warna tinta tenang
+     (user 2026-12-29: warna solid oranye/biru/ungu bikin pusing).
+     Cat full titik padet, ganti panel arsir diagonal, poles titik
+     renggang; bedanya dari pola, bukan warna. */
+  var ink="#1f2937",u=Math.max(10,cv.width/64);
+  cx.fillStyle=ink;cx.strokeStyle=ink;
+  if(type==="ganti"){
+    cx.lineWidth=Math.max(2.5,u*0.28);
+    var step=u*1.5;
     cx.beginPath();
     for(var gx=-cv.height;gx<cv.width+cv.height;gx+=step){cx.moveTo(gx,cv.height);cx.lineTo(gx+cv.height,0);}
     cx.stroke();
   }else{
-    cx.fillStyle=type==="cat"?"#f97316":"#38bdf8";
-    cx.globalAlpha=0.88;cx.fillRect(0,0,cv.width,cv.height);
+    var gap=type==="cat"?u:u*1.7,r=type==="cat"?u*0.24:u*0.2;
+    for(var yy=gap/2,row=0;yy<cv.height+gap;yy+=gap,row++)
+      for(var xx=(row%2?gap:gap/2);xx<cv.width+gap;xx+=gap){
+        cx.beginPath();cx.arc(xx,yy,r,0,7);cx.fill();
+      }
   }
   cx.globalAlpha=1;cx.globalCompositeOperation="destination-in";
   cx.drawImage(mask,0,0);
@@ -1648,7 +1657,12 @@ function svgDiagram(car,view,interactive){
     }else if(!g.rect&&(view==="depan"||view==="belakang"))vb=[96,0,448,300];
     else if(!g.rect&&view==="atas")vb=[128,0,384,300];
   }
-  var s='<svg viewBox="'+vb.join(" ")+'" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">';
+  var s='<svg viewBox="'+vb.join(" ")+'" '+(interactive?'id="diagramSvg"':'')+' xmlns="http://www.w3.org/2000/svg">'
+    +'<defs>'
+    +'<pattern id="patCat" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2.25" cy="2.25" r="2" fill="#1f2937"/><circle cx="6.75" cy="6.75" r="2" fill="#1f2937"/></pattern>'
+    +'<pattern id="patPoles" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="3.75" cy="3.75" r="1.8" fill="#1f2937"/><circle cx="11.25" cy="11.25" r="1.8" fill="#1f2937"/></pattern>'
+    +'<pattern id="patGanti" width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3.4" height="13" fill="#1f2937"/></pattern>'
+    +'</defs>';
   /* Sistem arsiran persis prototipe awal (CarDiagram.tsx): di layar
      panel cat full di-fill solid #f97316, poles #38bdf8, fill-opacity
      0.88; panel digambar dulu, garis/dekor mobil di atasnya. Arsiran
@@ -1677,15 +1691,15 @@ function svgDiagram(car,view,interactive){
   }
   g.panels.forEach(function(p){
     var types=panelType[p.id]||[];
-    var fill=types.indexOf("cat")>=0?"#f97316":(types.indexOf("poles")>=0?"#38bdf8":(types.indexOf("ganti")>=0?"#c084fc":(g.img?"transparent":"#ffffff")));
+    var fill=types.indexOf("cat")>=0?"url(#patCat)":(types.indexOf("poles")>=0?"url(#patPoles)":(types.indexOf("ganti")>=0?"url(#patGanti)":(g.img?"transparent":"#ffffff")));
     if(p.mask){
       if(types.length){
         var mid="pm"+(++MASK_SEQ);
         panelsBody+='<defs><mask id="'+mid+'" maskUnits="userSpaceOnUse" x="'+p.mask.x+'" y="'+p.mask.y+'" width="'+p.mask.w+'" height="'+p.mask.h+'">'+
           '<image href="'+p.mask.src+'" x="'+p.mask.x+'" y="'+p.mask.y+'" width="'+p.mask.w+'" height="'+p.mask.h+'" preserveAspectRatio="none"/></mask></defs>';
         panelPatternTypes(types).forEach(function(t){
-          var f=t==="cat"?"#f97316":(t==="poles"?"#38bdf8":"#c084fc");
-          panelsBody+='<rect x="'+p.mask.x+'" y="'+p.mask.y+'" width="'+p.mask.w+'" height="'+p.mask.h+'" fill="'+f+'" fill-opacity="'+(t==="ganti"&&types.length>1?0.45:0.72)+'" mask="url(#'+mid+')"/>';
+          var f=t==="cat"?"url(#patCat)":(t==="poles"?"url(#patPoles)":"url(#patGanti)");
+          panelsBody+='<rect x="'+p.mask.x+'" y="'+p.mask.y+'" width="'+p.mask.w+'" height="'+p.mask.h+'" fill="'+f+'" fill-opacity="1" mask="url(#'+mid+')"/>';
         });
       }
       return;
@@ -1705,14 +1719,14 @@ function svgDiagram(car,view,interactive){
       panelsBody+='<defs><mask id="'+mid2+'" maskUnits="userSpaceOnUse" x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'">'+
         '<path fill-rule="evenodd" d="'+p.d+'" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></mask></defs>';
       panelPatternTypes(types).forEach(function(t){
-        var f=t==="cat"?"#f97316":(t==="poles"?"#38bdf8":"#c084fc");
-        panelsBody+='<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" fill="'+f+'" fill-opacity="'+(t==="ganti"&&types.length>1?0.45:0.88)+'" mask="url(#'+mid2+')"/>';
+        var f=t==="cat"?"url(#patCat)":(t==="poles"?"url(#patPoles)":"url(#patGanti)");
+        panelsBody+='<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" fill="'+f+'" fill-opacity="1" mask="url(#'+mid2+')"/>';
       });
       return;
     }
     panelsBody+='<path fill-rule="evenodd" d="'+p.d+'" fill="'+fill+'" fill-opacity="'+(types.length?(g.svgLine?0.88:(g.img?0.72:0.88)):1)+'" stroke="#17202a" stroke-opacity="'+(g.svgLine?0:g.img?0.4:1)+'" stroke-width="'+(g.img?1.4:2.5)+'" stroke-linejoin="round"/>';
     if(types.indexOf("ganti")>=0&&types.length>1)
-      panelsBody+='<path fill-rule="evenodd" d="'+p.d+'" fill="#c084fc" fill-opacity="0.45" stroke="none"/>';
+      panelsBody+='<path fill-rule="evenodd" d="'+p.d+'" fill="url(#patGanti)" fill-opacity="1" stroke="none"/>';
   });
   if(g.img)panelsBody+='<image href="'+g.img+'" x="'+g.rect[0]+'" y="'+g.rect[1]+'" width="'+g.rect[2]+'" height="'+g.rect[3]+'" preserveAspectRatio="none" pointer-events="none"/>';
   g.details.forEach(function(d){
@@ -1918,7 +1932,7 @@ function renderDetail(){
     '<div class="tabs">'+VIEWS.map(function(v){
       return '<button data-view="'+v[0]+'" class="'+(state.view===v[0]?"on":"")+'">'+v[1]+'</button>';}).join("")+'</div>'+
     '<div class="diagram">'+svgDiagram(c,state.view,true)+'</div>'+
-    '<div class="hint">Oranye = cat full panel, arsir ungu = ganti panel, biru = poles panel. Di label: titik padet = cat full, diarsir = ganti panel, titik renggang = poles.</div>'+
+    '<div class="hint">Sama seperti label cetak: titik padet = cat full, arsir diagonal = ganti panel, titik renggang = poles.</div>'+
     '<details class="legend"><summary>Lihat nomor panel</summary><div class="legendGrid">'+
     Object.keys(PANELS).map(function(k){return '<div><b>'+k+'</b> '+esc(PANELS[k])+'</div>';}).join("")+'</div></details></div>'+
 

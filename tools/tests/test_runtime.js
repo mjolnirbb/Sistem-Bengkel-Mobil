@@ -15,7 +15,7 @@ const legacy=(()=>{const m={exports:{}};new Function('module',fs.readFileSync(pa
 // Nama yang deteksinya memang berubah dari legacy (generasi baru dikenal /
 // tahun eksplisit menang atas alias) tidak dibandingkan ke legacy di sini;
 // dicek eksplisit per generasi di 1a di bawah.
-const names=['livina','grand livina','livina xv','veloz','avanza','avanza g','grand avanza','grand new avanza','avanza veloz','terios','daihatsu terios','rush','toyota rush trd','innova','kijang innova','kijang','sigra','calya','toyota calya','brio','honda brio rs','granmax','gran max','daihatsu gran max pu','carry','suzuki carry pickup','mobilio','','   ','avanzaa','rushh','AVANZA 2015','Avanza2015','innova 2.4 G'];
+const names=['livina','grand livina','livina xv','veloz','avanza','avanza g','grand avanza','grand new avanza','avanza veloz','terios','daihatsu terios','rush','toyota rush trd','innova','kijang innova','kijang','sigra','calya','toyota calya','granmax','gran max','daihatsu gran max pu','carry','suzuki carry pickup','mobilio','','   ','avanzaa','rushh','AVANZA 2015','Avanza2015','innova 2.4 G'];
 const years=['','2003','2004','2008','2011','2012','2013','2014','2015','2017','2018','2019','2021','2022','2023','2024',"th 15","'16",'tahun 2020','1999'];
 let nCase=0;
 names.forEach(n=>years.forEach(y=>{
@@ -36,7 +36,11 @@ console.log(nCase+' kasus deteksi dibandingkan dengan implementasi lama');
  ['Xpander 2015','livina-grand-facelift'],['Xpander Ultimate 2020','livina-allnew'],
  ['Nissan Livina All New 2015','livina-grand-facelift'],['Nissan Livina All New 2021','livina-allnew'],
  ['Innova Reborn 2014','innova-awal'],['Innova Reborn 2019','innova-reborn'],
- ['Innova Zenix 2019','innova-reborn'],['Innova Zenix 2023','innova-zenix'],['Zenix 2023','innova-zenix']].forEach(([text,id])=>{
+ ['Innova Zenix 2019','innova-reborn'],['Innova Zenix 2023','innova-zenix'],['Zenix 2023','innova-zenix'],
+ ['Brio 2015','brio-2012'],['Honda Brio RS 2020','brio'],['Brio','brio'],
+ ['Yaris 2010','yaris-2006'],['Yaris 2016','yaris-2014'],['Yaris 2022','yaris-2021'],
+ ['CR-V 2020','crv-2017'],['Honda CR-V 2024','crv-2023'],
+ ['Mazda2 2018','mazda2'],['Nissan March 2013','march'],['Grand Vitara 2010','grand-vitara']].forEach(([text,id])=>{
   const r=M.detectModel(text);
   t('detect "'+text+'" -> '+id,r.known&&r.imgId===id,JSON.stringify(r));
 });
