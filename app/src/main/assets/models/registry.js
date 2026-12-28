@@ -199,5 +199,8 @@ var MODEL_REGISTRY=[
   {family:"tiggo8",match:[["tiggo","8"],"tiggo8"],hint:"Chery Tiggo 8",single:{id:"chery-tiggo8",label:"Chery Tiggo 8 Pro (2022 ke atas)"}},
   {family:"palisade",match:["palisade"],hint:"Hyundai Palisade",single:{id:"hyundai-palisade",label:"Hyundai Palisade (2021 ke atas)"}},
   {family:"carnival",match:["carnival"],hint:"Kia Carnival",single:{id:"kia-carnival",label:"Kia Carnival (2022 ke atas)"}},
-  {family:"mg-zs",match:[["mg","zs"]],hint:"MG ZS",single:{id:"mg-zs",label:"MG ZS (2021 ke atas)"}}
+  {family:"mg-zs",match:[["mg","zs"]],hint:"MG ZS",single:{id:"mg-zs",label:"MG ZS (2021 ke atas)"}},
+  {family:"hiace",match:["hiace"],hint:"Hiace",single:{id:"hiace",label:"Toyota Hiace Premio (2019 ke atas)"}},
+  {family:"jimny",match:["jimny"],hint:"Jimny",single:{id:"jimny",label:"Suzuki Jimny (2018 ke atas)"}},
+  {family:"wrv",match:["wrv",["wr","v"]],hint:"WR-V",single:{id:"honda-wrv",label:"Honda WR-V (2022 ke atas)"}}
 ];
