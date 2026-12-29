@@ -2599,9 +2599,14 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
         ox.imageSmoothingEnabled=false;
         ox.drawImage(lim,g.rect[0]*2,g.rect[1]*2,g.rect[2]*2,g.rect[3]*2);
       }
-      /* Downsample tanpa smoothing: tepi arsiran/garis tetap keras,
-         titik tidak blur menyeberang garis. */
-      ctx.imageSmoothingEnabled=false;
+      /* Downsample DENGAN smoothing: tanpa smoothing (nearest)
+         garis tipis dan titik/arsiran hasil tap banyak yang
+         ke-drop jadi putus-putus/hilang di cetakan (bug user
+         v1.0.72, ±21% tinta hilang). Smoothing menjaga garis
+         tipis sebagai abu-abu, lalu kotak diagram di-threshold
+         hitam-putih di renderLabelSized jadi solid lagi. */
+      ctx.imageSmoothingEnabled=true;
+      ctx.imageSmoothingQuality="high";
       ctx.drawImage(off,0,0,640,300);
       return;
     }
@@ -2757,7 +2762,26 @@ function renderLabelSized(car,paperMm,tallH){
    ["belakang","TAMPAK BELAKANG"],["atas","TAMPAK ATAS"]].forEach(function(v){
     divider(false);
     text(v[1],23,true);
-    y+=drawDiagramCanvas(ctx,car,v[0],M,y,CW)+Math.round(8*s);
+    var dy=y,dh=drawDiagramCanvas(ctx,car,v[0],M,y,CW);
+    /* Threshold kotak diagram jadi hitam-putih pekat: garis tipis
+       hasil downsample smoothing yang abu-abu dibuat solid hitam,
+       latar tetap putih. Tanpa ini printer thermal membuang
+       abu-abu tipis dan garis/tap tampak putus-putus/hilang.
+       Ambang 180, BUKAN 210: pola sudah hard-clip destination-in
+       ke mask biner panel sebelum downsample, jadi threshold hanya
+       memekatkan tinta yang sudah di dalam panel; ambang terlalu
+       longgar melebar­kan titik keluar garis dan mengubah isian
+       abu-abu template lama (lampu belakang #bbb) jadi hitam. */
+    try{
+      var img=ctx.getImageData(M,Math.floor(dy),CW,Math.ceil(dh)),dd=img.data;
+      for(var i=0;i<dd.length;i+=4){
+        var lum=dd[i]*0.299+dd[i+1]*0.587+dd[i+2]*0.114;
+        var ink=(dd[i+3]>24&&lum<180)?17:255;
+        dd[i]=dd[i+1]=dd[i+2]=ink;dd[i+3]=255;
+      }
+      ctx.putImageData(img,M,Math.floor(dy));
+    }catch(e){}
+    y+=dh+Math.round(8*s);
   });
   wrapped("Panel titik padet = cat full panel. Panel diarsir = ganti panel. Panel titik renggang = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
   checklist("CAT / BODY",items.map(workLine));
