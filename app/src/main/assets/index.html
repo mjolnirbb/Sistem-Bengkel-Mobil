@@ -284,12 +284,15 @@ var PANEL_VIEWS={1:["kiri","depan"],2:["depan","atas"],3:["kiri"],4:["kanan"],
  18:["kiri"],19:["kanan"],20:["kiri"],21:["kanan"],22:["kiri"],23:["kanan"]};
 function panelAllowed(panel,view){
   var v=PANEL_VIEWS[panel];return !!v&&v.indexOf(view)>=0;}
-function labelViews(car){ /* tampak yang ada pekerjaan saja, urutan tetap;
-     tampak kosong tidak ikut dicetak (user 2026-12-29). Arsiran sinkron
-     di tampak yang boleh = pekerjaan tampil di tampak itu. */
+function labelViews(car){ /* hanya tampak PEMILIHAN yang dicetak (user
+     2026-12-30): tampak tempat badge/nomor atau titik spot dipilih.
+     Tampak yang cuma kena sinkron arsiran tidak ikut print, mis. kap
+     ditap dari depan -> label tampak depan saja, atas tidak ikut.
+     Data lama tanpa view: tampak boleh pertama (tempat badge-nya). */
   var has={};
   (car.panelJobs||[]).forEach(function(j){
-    (PANEL_VIEWS[j.panel]||[]).forEach(function(v){has[v]=1;});});
+    var v=panelAllowed(j.panel,j.view)?j.view:(PANEL_VIEWS[j.panel]||[])[0];
+    if(v)has[v]=1;});
   (car.points||[]).forEach(function(pt){if(pt.view)has[pt.view]=1;});
   return VIEW_IDS.filter(function(v){return has[v];});}
 function normalizeCarData(car,idx){

@@ -161,7 +161,11 @@ function layoutStats(L){
   t('data lama: badge satu di tampak boleh pertama',M.markerLayout(c,g,'belakang').map(m=>m.id).join()=='12'&&M.markerLayout(c,g,'kiri').length===0);
   c={panelJobs:[{panel:14,type:'cat',view:'kiri'},{panel:14,type:'ganti',view:'depan'}],points:[]};
   t('badge panel tidak double antar tampak',M.markerLayout(c,g,'kiri').length===1&&M.markerLayout(c,g,'depan').length===0&&M.markerLayout(c,g,'atas').length===0);
-  t('label: hanya tampak berisi (spion kiri/depan/atas)',M.labelViews(c).join()=='kiri,depan,atas');
+  t('label: hanya tampak pemilihan (spion tap kiri+depan, atas sinkron saja tidak ikut)',M.labelViews(c).join()=='kiri,depan');
+  c={panelJobs:[{panel:2,type:'cat',view:'depan'}],points:[]};
+  t('label: kap tap depan, atas sinkron tidak ikut print',M.labelViews(c).join()=='depan');
+  c={panelJobs:[{panel:2,type:'cat'}],points:[]}; // data lama tanpa view
+  t('label: data lama kap = tampak boleh pertama (depan)',M.labelViews(c).join()=='depan');
   c={panelJobs:[{panel:11,type:'cat',view:'atas'}],points:[{panel:5,type:'las',view:'kiri',x:1,y:1}]};
   t('label: atap+titik kiri = kiri,atas saja',M.labelViews(c).join()=='kiri,atas');
   t('label: kosong = tidak ada tampak dicetak',M.labelViews({panelJobs:[],points:[]}).length===0);
