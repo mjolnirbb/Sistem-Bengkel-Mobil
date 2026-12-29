@@ -146,7 +146,8 @@ function layoutStats(L){
    5:['kiri'],6:['kanan'],7:['kiri'],8:['kanan'],9:['kiri'],10:['kanan'],
    11:['atas'],12:['belakang'],13:['kiri','kanan','belakang'],
    14:['kiri','depan','atas'],15:['kanan','depan','atas'],16:['kiri'],17:['kanan'],
-   18:['kiri'],19:['kanan'],20:['kiri'],21:['kanan'],22:['kiri'],23:['kanan']};
+   18:['kiri'],19:['kanan'],20:['kiri'],21:['kanan'],22:['kiri'],23:['kanan'],
+   24:['depan'],25:['depan'],26:['belakang'],27:['kiri'],28:['kanan']};
   t('matriks persis tabel user',JSON.stringify(M.PANEL_VIEWS)===JSON.stringify(Mtx));
   t('matriks: bumper depan kanan/atas tidak boleh',!M.panelAllowed(1,'kanan')&&!M.panelAllowed(1,'atas')&&M.panelAllowed(1,'kiri')&&M.panelAllowed(1,'depan'));
   let c={panelJobs:[{panel:2,type:'cat',view:'depan'}],points:[]};
@@ -169,6 +170,15 @@ function layoutStats(L){
   c={panelJobs:[{panel:11,type:'cat',view:'atas'}],points:[{panel:5,type:'las',view:'kiri',x:1,y:1}]};
   t('label: atap+titik kiri = kiri,atas saja',M.labelViews(c).join()=='kiri,atas');
   t('label: kosong = tidak ada tampak dicetak',M.labelViews({panelJobs:[],points:[]}).length===0);
+  t('panel baru: grill depan saja, body kit ikut posisi bumper',
+    M.panelAllowed(24,'depan')&&!M.panelAllowed(24,'kiri')&&
+    M.panelAllowed(25,'depan')&&!M.panelAllowed(25,'kiri')&&
+    M.panelAllowed(26,'belakang')&&!M.panelAllowed(26,'kanan')&&
+    M.panelAllowed(27,'kiri')&&!M.panelAllowed(27,'kanan')&&M.panelAllowed(28,'kanan'));
+  c={panelJobs:[{panel:24,type:'cat',view:'depan'},{panel:25,type:'ganti',view:'depan'},{panel:26,type:'cat',view:'belakang'}],points:[]};
+  t('panel baru: nama + label hanya tampak pemilihan',
+    M.sortedWork(c).map(i=>i.panel).join()=='25,24,26'&&M.labelViews(c).join()=='depan,belakang',
+    M.sortedWork(c).map(i=>i.panel).join()+' '+M.labelViews(c).join());
 })();
 
 

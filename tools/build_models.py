@@ -38,9 +38,11 @@ PANEL_NAMES = {1: "Bumper depan", 2: "Kap mesin", 3: "Fender depan kiri", 4: "Fe
                11: "Atap", 12: "Pintu bagasi", 13: "Bumper belakang", 14: "Spion kiri",
                15: "Spion kanan", 16: "Listplang kiri", 17: "Listplang kanan",
                18: "Tiang kaca kiri", 19: "Tiang kaca kanan", 20: "Pilar belakang kiri", 21: "Pilar belakang kanan",
-               22: "Tiang tengah kiri", 23: "Tiang tengah kanan"}
+               22: "Tiang tengah kiri", 23: "Tiang tengah kanan",
+               24: "Grill", 25: "Body kit depan", 26: "Body kit belakang",
+               27: "Body kit kiri", 28: "Body kit kanan"}
 # pasangan kiri <-> kanan (dipakai untuk cermin)
-PAIR = {3: 4, 4: 3, 5: 6, 6: 5, 7: 8, 8: 7, 9: 10, 10: 9, 14: 15, 15: 14, 16: 17, 17: 16, 18: 19, 19: 18, 20: 21, 21: 20, 22: 23, 23: 22}
+PAIR = {3: 4, 4: 3, 5: 6, 6: 5, 7: 8, 8: 7, 9: 10, 10: 9, 14: 15, 15: 14, 16: 17, 17: 16, 18: 19, 19: 18, 20: 21, 21: 20, 22: 23, 23: 22, 27: 28, 28: 27}
 # panel yang lazim terlihat di tiap tampilan (hanya untuk peringatan, bukan error)
 TYPICAL = {"kiri": {1, 2, 3, 5, 7, 9, 11, 12, 13, 14, 16, 18, 20, 22}, "kanan": {1, 2, 4, 6, 8, 10, 11, 12, 13, 15, 17, 19, 21, 23},
            "depan": {1, 2, 3, 4, 11, 14, 15}, "belakang": {11, 12, 13, 20, 21},
@@ -256,6 +258,233 @@ def assign_b_pillar(lab, bg, owner, panel_labels, excl_labels, view, spec, notes
 
 
 
+def _region_list(lab, bg, owner):
+    """Daftar wilayah segmentasi: label, owner (panel/'excl'/None),
+    bbox px, area, fill, area_body (% kotak bodi)."""
+    h, w = lab.shape
+    counts = np.bincount(lab.ravel())
+    is_bg = np.zeros(len(counts), bool)
+    for l in bg:
+        if l < len(counts):
+            is_bg[l] = True
+    interior = (lab > 0) & ~is_bg[lab]
+    ys, xs = np.nonzero(interior)
+    if len(xs) == 0:
+        return [], (0, w - 1, 0, h - 1)
+    bx0, bx1, by0, by1 = int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max())
+    BW, BH = bx1 - bx0 + 1, by1 - by0 + 1
+    out = []
+    for l, sl in enumerate(ndi.find_objects(lab), 1):
+        if sl is None or l in bg:
+            continue
+        area = int(counts[l])
+        y0, y1 = sl[0].start, sl[0].stop - 1
+        x0, x1 = sl[1].start, sl[1].stop - 1
+        out.append(dict(label=l, owner=owner.get(l), area=area,
+                        area_body=100.0 * area / (BW * BH),
+                        bbox=[x0, y0, x1, y1],
+                        fill=area / float((x1 - x0 + 1) * (y1 - y0 + 1))))
+    return out, (bx0, bx1, by0, by1)
+
+
+def _enrich_fb(regs, fb):
+    fx0, fx1, fy0, fy1 = fb
+    FW, FH = fx1 - fx0 + 1, fy1 - fy0 + 1
+    for r in regs:
+        x0, y0, x1, y1 = r["bbox"]
+        r["fb"] = [100.0 * (x0 - fx0) / FW, 100.0 * (y0 - fy0) / FH,
+                   100.0 * (x1 - fx0) / FW, 100.0 * (y1 - fy0) / FH]
+        r["cx"] = (r["fb"][0] + r["fb"][2]) / 2.0
+        r["cy"] = (r["fb"][1] + r["fb"][3]) / 2.0
+        r["fw"] = r["fb"][2] - r["fb"][0]
+        r["fh"] = r["fb"][3] - r["fb"][1]
+    return regs
+
+
+def _panel_bbox(regs, panel):
+    rs = [r for r in regs if r["owner"] == panel]
+    if not rs:
+        return None
+    return (min(r["bbox"][0] for r in rs), max(r["bbox"][2] for r in rs),
+            min(r["bbox"][1] for r in rs), max(r["bbox"][3] for r in rs))
+
+
+def _is_plate(r):
+    return ((r["fill"] > 0.85 and 9 <= r["fw"] <= 26 and 5 <= r["fh"] <= 18 and 41 <= r["cx"] <= 59)
+            or (r["fill"] > 0.90 and 24 <= r["fw"] <= 52 and 8 <= r["fh"] <= 18 and 44 <= r["cx"] <= 56))
+
+
+def detect_grill_bodykit(lab, bg, owner, view):
+    """Panel baru (user 2026-12-30): 24 Grill, 25 Body kit depan,
+    26 Body kit belakang, 27/28 Body kit kiri/kanan, terpisah dari
+    bumper. Deteksi geometris dari wilayah segmentasi yang sekarang
+    exclude/tidak berlabel/bagian bawah bumper, diaudit satu-satu ke
+    110 model (overlay per model): grill ketemu 105/110 (5 EV memang
+    tanpa grill), body kit depan 71/110, belakang 58/110, skirt
+    samping 16/110. Yang tidak
+    ketemu memang tidak ada garis pemisahnya di lineart (lip menyatu
+    bumper / skirt menyatu listplang), jadi tidak dipaksa.
+    Return {panel: [label wilayah]}."""
+    regs, _bb = _region_list(lab, bg, owner)
+    if not regs:
+        return {}
+    found = {}
+
+    def frame_fb(upper, bumper):
+        ub, bb2 = _panel_bbox(regs, upper), _panel_bbox(regs, bumper)
+        if not ub or not bb2:
+            return None
+        return (min(ub[0], bb2[0]), max(ub[1], bb2[1]), ub[2], bb2[3])
+
+    def detect_bk(panel, upper):
+        fb = frame_fb(upper, panel)
+        if not fb:
+            return []
+        _enrich_fb(regs, fb)
+        bum_area = sum(r["area"] for r in regs if r["owner"] == panel)
+        cand = []
+        for r in regs:
+            if r["owner"] not in (panel, None, "excl"):
+                continue
+            if not (96.5 <= r["fb"][3] <= 102):
+                continue
+            if r["fb"][1] < 76 or r["fb"][1] > 98:
+                continue
+            if r["fh"] < 1.8 or r["fh"] > 22 or r["fw"] < 9:
+                continue
+            if not (18 <= r["cx"] <= 82):
+                continue
+            if r["owner"] == "excl" and r["fill"] > 0.7 and r["fw"] < 35:
+                continue
+            if r["owner"] == panel and r["area"] > 0.38 * bum_area:
+                continue
+            if r["area_body"] < 0.08 or r["area_body"] > (6.0 if r["owner"] == panel else 3.2):
+                continue
+            if r["fill"] > 0.93 and r["fw"] > 38 and r["owner"] in (None, "excl"):
+                continue
+            cand.append(r)
+        wide = [r for r in cand if r["fw"] >= 14 and 30 <= r["cx"] <= 70]
+        if not wide:
+            return []
+        top = min(r["fb"][1] for r in wide)
+        chosen = [r for r in cand if abs(r["fb"][1] - top) <= 9]
+        area = sum(r["area_body"] for r in chosen)
+        span = max(r["fb"][2] for r in chosen) - min(r["fb"][0] for r in chosen)
+        center = [r for r in chosen if r["fw"] >= 18 and 35 <= r["cx"] <= 65]
+        if not (center and span >= 32 and area >= 0.2):
+            return []
+        return [r["label"] for r in chosen]
+
+    if view == "depan":
+        fb = frame_fb(2, 1)
+        if fb:
+            _enrich_fb(regs, fb)
+            kap = _panel_bbox(regs, 2)
+            kap_b = 100.0 * (kap[3] - fb[2]) / (fb[3] - fb[2] + 1)
+            cand = []
+            for r in regs:
+                if r["owner"] not in ("excl", None):
+                    continue
+                if r["area_body"] < 0.02 or not (27 <= r["cx"] <= 73) or r["fw"] > 64:
+                    continue
+                if r["fb"][3] < kap_b - 6 or r["fb"][1] > 80 or r["fb"][3] > 90:
+                    continue
+                if _is_plate(r):
+                    continue
+                cand.append(r)
+            chosen = [r for r in cand if r["fb"][1] <= min(kap_b + 17, 62)]
+            changed = True
+            while changed and chosen:
+                changed = False
+                cy1 = max(r["fb"][3] for r in chosen)
+                cx0 = min(r["fb"][0] for r in chosen)
+                cx1 = max(r["fb"][2] for r in chosen)
+                for r in cand:
+                    if r in chosen:
+                        continue
+                    overlap = max(0, min(r["fb"][2], cx1) - max(r["fb"][0], cx0))
+                    gap_ok = (r["fb"][1] <= cy1 + (14 if (r["fw"] >= 26 and 36 <= r["cx"] <= 64) else 5)
+                              and r["fh"] <= 26 and r["area_body"] <= 4.5)
+                    if gap_ok and (overlap > 0.25 * min(r["fw"], cx1 - cx0) or cx0 <= r["cx"] <= cx1):
+                        chosen.append(r); changed = True
+            if chosen:
+                ex0 = min(r["fb"][0] for r in chosen) - 2
+                ex1 = max(r["fb"][2] for r in chosen) + 2
+                ey0 = min(r["fb"][1] for r in chosen) - 2
+                ey1 = max(r["fb"][3] for r in chosen) + 2
+                for r in regs:
+                    if r in chosen or r["owner"] not in ("excl", None):
+                        continue
+                    if r["area_body"] < 0.01 or _is_plate(r):
+                        continue
+                    if ex0 <= r["cx"] <= ex1 and ey0 <= r["cy"] <= ey1 and r["fw"] <= ex1 - ex0 + 6:
+                        chosen.append(r)
+                ex0 -= 1; ex1 += 1; ey0 -= 1; ey1 += 1
+                for r in regs:
+                    if (r["owner"] == 1 and r["area_body"] < 1.2 and r["fill"] < 0.6
+                            and ex0 <= r["fb"][0] and r["fb"][2] <= ex1
+                            and ey0 <= r["fb"][1] and r["fb"][3] <= ey1):
+                        chosen.append(r)
+                area = sum(r["area_body"] for r in chosen)
+                span = max(r["fb"][2] for r in chosen) - min(r["fb"][0] for r in chosen)
+                if span >= 18 and (area >= 0.25 or (area >= 0.16 and span >= 35)):
+                    found[24] = [r["label"] for r in chosen]
+        bk = detect_bk(1, 2)
+        if bk:
+            found[25] = bk
+    elif view == "belakang":
+        bk = detect_bk(13, 12)
+        if bk:
+            found[26] = bk
+    elif view in ("kiri", "kanan"):
+        panel = 16 if view == "kiri" else 17
+        lp = _panel_bbox(regs, panel)
+        if lp:
+            _enrich_fb(regs, lp)
+            lp_area = sum(r["area"] for r in regs if r["owner"] == panel)
+            cand = []
+            for r in regs:
+                if r["owner"] not in (panel, None):
+                    continue
+                if r["fb"][3] < 92 or r["fb"][1] < 38:
+                    continue
+                if r["fh"] > 62 or r["fh"] < 12 or r["fw"] < 22:
+                    continue
+                if r["cx"] < 8 or r["cx"] > 92:
+                    continue
+                if r["owner"] == panel and r["area"] > 0.55 * lp_area:
+                    continue
+                if r["area_body"] < 0.05:
+                    continue
+                cand.append(r)
+            if cand:
+                span = max(r["fb"][2] for r in cand) - min(r["fb"][0] for r in cand)
+                if span >= 45:
+                    found[27 if view == "kiri" else 28] = [r["label"] for r in cand]
+    return found
+
+
+def assign_grill_bodykit(lab, bg, owner, panel_labels, excl_labels, view, spec, notes, what):
+    """Terapkan detect_grill_bodykit: titik eksplisit panel 24-28 di
+    model.json menang; matikan dengan "no_grill_bodykit": true."""
+    if spec.get("no_grill_bodykit"):
+        return
+    own = dict(owner)
+    for l in excl_labels:
+        own.setdefault(l, "excl")
+    for panel, labels in detect_grill_bodykit(lab, bg, own, view).items():
+        if panel in panel_labels:
+            continue
+        for l in labels:
+            o = owner.get(l)
+            if o in panel_labels:
+                panel_labels[o].discard(l)
+            excl_labels.discard(l)
+            owner[l] = panel
+            panel_labels.setdefault(panel, set()).add(l)
+        notes.append("INFO %s: panel %d %s dari %d wilayah" % (what, panel, PANEL_NAMES[panel], len(labels)))
+
+
 def build_art_view(model_dir, mid, view, spec, notes):
     what = "%s/%s" % (mid, view)
     art_name = spec.get("art")
@@ -281,7 +510,7 @@ def build_art_view(model_dir, mid, view, spec, notes):
     for n_s, pts in sorted((spec.get("panels") or {}).items(), key=lambda kv: int(kv[0])):
         n = int(n_s)
         if n not in PANEL_NAMES:
-            raise BuildError("%s: nomor panel %s tidak dikenal (harus 1-23)" % (what, n_s))
+            raise BuildError("%s: nomor panel %s tidak dikenal (harus 1-28)" % (what, n_s))
         if not pts:
             raise BuildError("%s: panel %d tidak punya titik" % (what, n))
         for p in pts:
@@ -313,6 +542,7 @@ def build_art_view(model_dir, mid, view, spec, notes):
         excl_labels.add(l)
 
     assign_b_pillar(lab, bg, owner, panel_labels, excl_labels, view, spec, notes, what)
+    assign_grill_bodykit(lab, bg, owner, panel_labels, excl_labels, view, spec, notes, what)
 
     if view == "atas":
         # Tiang tengah (22/23) hanya panel tampak samping. Di tampak
@@ -331,7 +561,7 @@ def build_art_view(model_dir, mid, view, spec, notes):
     idimg, exmask = strip_wheel_arch(idimg, exmask, ink, view, notes, what)
     present = set(panel_labels)
     if not spec.get("no_rear_separation"):
-        rgb_by_panel = {n: panel_rgb(n) for n in range(1, 24)}
+        rgb_by_panel = {n: panel_rgb(n) for n in range(1, 29)}
         code, exmask, changes = separate_rear_panels(
             _idimg_to_code(idimg, rgb_by_panel), exmask, view)
         if changes:

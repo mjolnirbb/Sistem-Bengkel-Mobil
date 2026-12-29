@@ -83,7 +83,7 @@ label{display:block;font-size:13px;font-weight:700;color:var(--mut);margin:12px 
 .printBtns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0;position:sticky;bottom:12px;z-index:30;background:var(--bg);padding:10px 0 4px}
 .printBtns button:disabled{opacity:.55}
 .printBtns button{font-size:21px;padding:20px 8px;font-weight:900}
-#labelPreview{width:100%;height:auto;border:1.5px solid var(--line);border-radius:10px;background:#fff}
+#labelPreview{width:100%;height:auto;image-rendering:pixelated;border:1.5px solid var(--line);border-radius:10px;background:#fff}
 .paperToggle{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .paperToggle button{padding:13px;font-weight:800;background:#e8eef2;color:var(--mut)}
 .paperToggle button.on{background:var(--ink);color:#fff}
@@ -103,7 +103,7 @@ h2{font-size:18px;margin:4px 0 8px}
 <script>
 "use strict";
 /*PURE_START*/
-var PANELS={1:"Bumper depan",2:"Kap mesin",3:"Fender depan kiri",4:"Fender depan kanan",5:"Pintu depan kiri",6:"Pintu depan kanan",7:"Pintu belakang kiri",8:"Pintu belakang kanan",9:"Quarter belakang kiri",10:"Quarter belakang kanan",11:"Atap",12:"Pintu bagasi",13:"Bumper belakang",14:"Spion kiri",15:"Spion kanan",16:"Listplang kiri",17:"Listplang kanan",18:"Tiang kaca kiri",19:"Tiang kaca kanan",20:"Pilar belakang kiri",21:"Pilar belakang kanan",22:"Tiang tengah kiri",23:"Tiang tengah kanan"};
+var PANELS={1:"Bumper depan",2:"Kap mesin",3:"Fender depan kiri",4:"Fender depan kanan",5:"Pintu depan kiri",6:"Pintu depan kanan",7:"Pintu belakang kiri",8:"Pintu belakang kanan",9:"Quarter belakang kiri",10:"Quarter belakang kanan",11:"Atap",12:"Pintu bagasi",13:"Bumper belakang",14:"Spion kiri",15:"Spion kanan",16:"Listplang kiri",17:"Listplang kanan",18:"Tiang kaca kiri",19:"Tiang kaca kanan",20:"Pilar belakang kiri",21:"Pilar belakang kanan",22:"Tiang tengah kiri",23:"Tiang tengah kanan",24:"Grill",25:"Body kit depan",26:"Body kit belakang",27:"Body kit kiri",28:"Body kit kanan"};
 var TYPE_LABEL={ganti:"Ganti Panel",cat:"Cat Full",poles:"Poles",ngesol:"Ngesol",las:"Las",ketok:"Ketok"};
 var TYPE_SHORT={ganti:"GANTI PANEL",cat:"CAT FULL",poles:"POLES",ngesol:"NGESOL",las:"LAS",ketok:"KETOK"};
 /* Format daftar persis awal (foto cetakan + Receipt.tsx prototype):
@@ -281,7 +281,11 @@ var PANEL_VIEWS={1:["kiri","depan"],2:["depan","atas"],3:["kiri"],4:["kanan"],
  5:["kiri"],6:["kanan"],7:["kiri"],8:["kanan"],9:["kiri"],10:["kanan"],
  11:["atas"],12:["belakang"],13:["kiri","kanan","belakang"],
  14:["kiri","depan","atas"],15:["kanan","depan","atas"],16:["kiri"],17:["kanan"],
- 18:["kiri"],19:["kanan"],20:["kiri"],21:["kanan"],22:["kiri"],23:["kanan"]};
+ 18:["kiri"],19:["kanan"],20:["kiri"],21:["kanan"],22:["kiri"],23:["kanan"],
+ /* Grill + body kit panel sendiri (user 2026-12-30): grill tampak
+    depan saja; body kit mengikuti posisi bumpernya. */
+ 24:["depan"],25:["depan"],26:["belakang"],
+ 27:["kiri"],28:["kanan"]};
 function panelAllowed(panel,view){
   var v=PANEL_VIEWS[panel];return !!v&&v.indexOf(view)>=0;}
 function labelViews(car){ /* hanya tampak PEMILIHAN yang dicetak (user
@@ -413,7 +417,7 @@ function sortedWork(car){
     items.push({kind:"panel",panel:j.panel,type:j.type});});
   (car.points||[]).forEach(function(p,ti){items.push({kind:"point",panel:p.panel,type:p.type,point:p,u:uOf(p),_tap:ti});});
   /* urutan kerja depan -> belakang; nomor panel yang tidak ada di daftar ini ditaruh di akhir menurut nomornya */
-  var ORDER=[1,2,3,4,14,15,18,19,5,6,22,23,16,17,11,7,8,20,21,9,10,12,13],RANK={};
+  var ORDER=[1,25,24,2,3,4,14,15,18,19,5,6,22,23,16,27,17,28,11,7,8,20,21,9,10,12,13,26],RANK={};
   ORDER.forEach(function(n,i){RANK[n]=i;});
   function rk(n){return RANK[n]!==undefined?RANK[n]:100+n;}
   var VIEW_ORDER={kiri:0,kanan:1,depan:2,belakang:3,atas:4};
@@ -478,24 +482,6 @@ function distSeg(px,py,a,b){
   var ex=a[0]+t*dx-px,ey=a[1]+t*dy-py;
   return Math.sqrt(ex*ex+ey*ey);
 }
-function labelPoint(pts){
-  var xs=pts.map(function(q){return q[0];}),ys=pts.map(function(q){return q[1];});
-  var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs);
-  var y0=Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
-  var best={x:(x0+x1)/2,y:(y0+y1)/2,d:-1},bestScore=-1e9;
-  var cen=centroid(pts);
-  for(var x=x0+1;x<x1;x+=2)for(var y=y0+1;y<y1;y+=2){
-    if(!pointInPoly(x,y,pts))continue;
-    var d=1e9;
-    for(var i=0,j=pts.length-1;i<pts.length;j=i++)d=Math.min(d,distSeg(x,y,pts[j],pts[i]));
-    var dc=Math.sqrt((x-cen.x)*(x-cen.x)+(y-cen.y)*(y-cen.y));
-    var score=d*2-dc*0.35;
-    if(score>bestScore){bestScore=score;best={x:x,y:y,d:d};}
-  }
-  if(best.d<0){var c=centroid(pts);best={x:c.x,y:c.y,d:6};}
-  best.w=x1-x0;best.h=y1-y0;
-  return best;
-}
 function pointInPoly(x,y,pts){
   var inside=false;
   for(var i=0,j=pts.length-1;i<pts.length;j=i++){
@@ -504,7 +490,6 @@ function pointInPoly(x,y,pts){
   }
   return inside;
 }
-function polyArea(pts){var a=0;for(var i=0,j=pts.length-1;i<pts.length;j=i++)a+=(pts[j][0]+pts[i][0])*(pts[j][1]-pts[i][1]);return Math.abs(a/2);}
 function centroid(pts){var x=0,y=0;pts.forEach(function(p){x+=p[0];y+=p[1];});return{x:x/pts.length,y:y/pts.length};}
 
 /* Cari nomor panel di titik (px,py) pada gambar ID map (koordinat piksel).
@@ -1641,7 +1626,7 @@ function appInfo(){var n=native();try{if(n&&n.getAppInfo)return JSON.parse(n.get
 
 /* ===== SVG diagram layar (gaya CarDiagram prototype) ===== */
 var FILL_UI={glass:"#cfe4f7",tire:"#26282c",hub:"#cfd3da",light:"#fde68a",tail:"#fca5a5",line:"transparent",dark:"#3a3d43",plate:"#ffffff"};
-var FILL_MONO={glass:"#d9d9d9",tire:"#111111",hub:"#ffffff",light:"#eeeeee",tail:"#bbbbbb",line:"transparent",dark:"#333333",plate:"#ffffff"};
+var FILL_MONO={glass:"#ffffff",tire:"#111111",hub:"#ffffff",light:"#ffffff",tail:"#ffffff",line:"transparent",dark:"#111111",plate:"#ffffff"};
 /* ===== Pipeline ID map (Agya) ===== */
 var IDMAP_IMG={},IDMAP_MASK={},IDMAP_HATCH={},IDMAP_LINE_SOLID={};
 function idmapLineSolid(g){ /* Garis penutup solid: piksel tinta lineart
@@ -2455,7 +2440,7 @@ function renderDetail(){
 }
 
 /* ===== Label canvas (hitam-putih, 576px=80mm / 384px=58mm) ===== */
-function makePattern(kind,proto){
+function makePattern(kind,proto,scale){
   /* proto = pola mono persis prototipe awal (CarDiagram.tsx):
      hatch 9x9 patternTransform rotate(45), latar putih, pita hitam
      lebar 4 (celah 5); dots 10x10, lingkaran r1.8 di (3,3) dan (8,8).
@@ -2463,26 +2448,35 @@ function makePattern(kind,proto){
   if(proto){
     var pp=document.createElement("canvas");var px=pp.getContext("2d");
     if(kind==="ganti"){ /* ganti panel = arsir diagonal (user 2026-12-24) */
-      pp.width=pp.height=12; /* latar transparan: tile putih lama
+      pp.width=pp.height=14; /* latar transparan: tile putih lama
          menimpa arsiran panel tetangga di zona dilate, bikin celah
          putih dan titik terpotong; sekarang hanya garis hitamnya. */
-      px.fillStyle="#111";px.fillRect(0,0,3,12);
+      px.fillStyle="#111";px.fillRect(0,0,3,14);
       var pat=px.createPattern(pp,"repeat");
       if(pat.setTransform&&typeof DOMMatrix!=="undefined")
-        pat.setTransform(new DOMMatrix().rotate(45));
+        pat.setTransform(new DOMMatrix().scale(scale||1).rotate(45));
       return pat;
     }
     if(kind==="cat"){ /* cat full = titik padet (user 2026-12-24) */
-      pp.width=pp.height=10;px.fillStyle="#111";
-      px.beginPath();px.arc(2.5,2.5,2.2,0,7);px.fill();
-      px.beginPath();px.arc(7.5,7.5,2.2,0,7);px.fill();
-      return px.createPattern(pp,"repeat");
+      /* Tile cetak 12 (bukan 10): titik lama terlalu rapat di thermal,
+         menyatu jadi silang; jarak diperlebar, ukuran titik sama,
+         pola layar tap tidak berubah. */
+      pp.width=pp.height=12;px.fillStyle="#111";
+      px.beginPath();px.arc(3,3,2.2,0,7);px.fill();
+      px.beginPath();px.arc(9,9,2.2,0,7);px.fill();
+      var pat2=px.createPattern(pp,"repeat");
+      if(pat2.setTransform&&typeof DOMMatrix!=="undefined")
+        pat2.setTransform(new DOMMatrix().scale(scale||1));
+      return pat2;
     }
     /* poles = titik renggang */
-    pp.width=pp.height=14;px.fillStyle="#111";
-    px.beginPath();px.arc(3.5,3.5,2,0,7);px.fill();
-    px.beginPath();px.arc(10.5,10.5,2,0,7);px.fill();
-    return px.createPattern(pp,"repeat");
+    pp.width=pp.height=17;px.fillStyle="#111";
+    px.beginPath();px.arc(4.25,4.25,2,0,7);px.fill();
+    px.beginPath();px.arc(12.75,12.75,2,0,7);px.fill();
+    var pat3=px.createPattern(pp,"repeat");
+    if(pat3.setTransform&&typeof DOMMatrix!=="undefined")
+      pat3.setTransform(new DOMMatrix().scale(scale||1));
+    return pat3;
   }
   /* ganti panel = arsir diagonal, cat full = titik padet,
      poles = titik renggang (user 2026-12-24) */
@@ -2497,15 +2491,18 @@ function makePattern(kind,proto){
     x.moveTo(13.5,22.5);x.lineTo(22.5,13.5);
     x.stroke();
   }else if(kind==="cat"){
-    pc.width=pc.height=11;x.fillStyle="#000";
-    x.beginPath();x.arc(2.75,2.75,2.1,0,7);x.fill();
-    x.beginPath();x.arc(8.25,8.25,2.1,0,7);x.fill();
+    pc.width=pc.height=13;x.fillStyle="#000";
+    x.beginPath();x.arc(3.25,3.25,2.1,0,7);x.fill();
+    x.beginPath();x.arc(9.75,9.75,2.1,0,7);x.fill();
   }else{
-    pc.width=pc.height=16;x.fillStyle="#000";
-    x.beginPath();x.arc(4,4,1.9,0,7);x.fill();
-    x.beginPath();x.arc(12,12,1.9,0,7);x.fill();
+    pc.width=pc.height=19;x.fillStyle="#000";
+    x.beginPath();x.arc(4.75,4.75,1.9,0,7);x.fill();
+    x.beginPath();x.arc(14.25,14.25,1.9,0,7);x.fill();
   }
-  return x.createPattern(pc,"repeat");
+  var pat4=x.createPattern(pc,"repeat");
+  if(pat4.setTransform&&typeof DOMMatrix!=="undefined")
+    pat4.setTransform(new DOMMatrix().scale(scale||1));
+  return pat4;
 }
 function drawDiagramCanvas(ctx,car,view,x,y,w){
   var det=detectModel(carDetectText(car)),g=geomFor(view,det.template,det.family,det.imgId);
@@ -2529,7 +2526,7 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
           var off=document.createElement("canvas");off.width=640;off.height=300;
           var ox=off.getContext("2d");
           panelPatternTypes(types).forEach(function(t){
-            ox.fillStyle=makePattern(t);ox.fillRect(0,0,640,300);
+            ox.fillStyle=makePattern(t,false,520/w);ox.fillRect(0,0,640,300);
           });
           ox.globalCompositeOperation="destination-in";
           ox.drawImage(im,p.mask.x,p.mask.y,p.mask.w,p.mask.h);
@@ -2562,7 +2559,7 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
         hatch.width=Math.ceil(bw);hatch.height=Math.ceil(bh);
         var hx=hatch.getContext("2d");hx.translate(-bx,-by);
         panelPatternTypes(types).forEach(function(t){
-          var pat=makePattern(t,true);
+          var pat=makePattern(t,true,520/w);
           hx.fillStyle=pat;hx.fillRect(bx,by,bw,bh);
           hx.strokeStyle=pat;hx.lineWidth=1.2;hx.lineJoin="round";hx.stroke(path);
         });
@@ -2578,7 +2575,7 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
         return;
       }
       if(types.length)panelPatternTypes(types).forEach(function(t){
-        ctx.fillStyle=makePattern(t,g.svgLine);ctx.fill(path,"evenodd");
+        ctx.fillStyle=makePattern(t,g.svgLine,520/w);ctx.fill(path,"evenodd");
       });
       else{ctx.fillStyle=g.img?"rgba(0,0,0,0)":"#fff";ctx.fill(path,"evenodd");}
       ctx.strokeStyle=g.svgLine?"rgba(0,0,0,0)":g.img?"rgba(17,17,17,0.45)":"#111";ctx.lineWidth=g.img?1.4:2.5;ctx.stroke(path);
@@ -2597,44 +2594,39 @@ function drawDiagramCanvas(ctx,car,view,x,y,w){
     if(g.idmap){
       /* Urutan tetap: putih -> hatch ter-clip mask (destination-in)
          -> erase luar siluet/exclude -> lineart atas -> pin.
-         Render resolusi tetap 1280x600, downsample sekali ke label.
          Selections kosong: lineart bersih saja, loop arsiran dilewati. */
-      var off=document.createElement("canvas");off.width=1280;off.height=600;
-      /* Latar transparan, bukan putih: offscreen ini diputar untuk
-         tampak atas, latar putihnya jadi lempengan yang menghapus
-         isi label lain. Label sendiri sudah putih. */
+      /* Render 1920x960 (3x ruang diagram) dengan smoothing: sumber
+         lineart/mask lebih besar dari kotak rect, downsample nearest
+         lama membuang garis tipis jadi putus-putus di cetakan.
+         Pola diskala supaya ukuran titik konstan dalam piksel printer
+         (80mm maupun 58mm), garis digambar juga bergeser 1px supaya
+         utuh tegas setelah downsample + threshold. */
+      var off=document.createElement("canvas");off.width=1920;off.height=960;
       var ox=off.getContext("2d");
-      ox.imageSmoothingEnabled=false;
+      ox.imageSmoothingEnabled=true;ox.imageSmoothingQuality="high";
       var anySel=g.panels.some(function(p){return (panelType[p.id]||[]).length;});
       if(anySel)g.panels.forEach(function(p){
         var types=panelType[p.id]||[];
         if(!types.length)return;
         var mask=idmapMask(g,p.id);
         if(!mask)return;
-        var hc=document.createElement("canvas");hc.width=1280;hc.height=600;
+        var hc=document.createElement("canvas");hc.width=1920;hc.height=960;
         var hx=hc.getContext("2d");
         panelPatternTypes(types).forEach(function(t){
-          var pat=makePattern(t,true);
-          if(pat.setTransform&&typeof DOMMatrix!=="undefined")
-            pat.setTransform(new DOMMatrix().scale(2).rotate(t==="ganti"?45:0));
-          hx.fillStyle=pat;hx.fillRect(0,0,1280,600);
+          hx.fillStyle=makePattern(t,true,3*520/w);
+          hx.fillRect(0,0,1920,960);
         });
         hx.globalCompositeOperation="destination-in";
-        hx.imageSmoothingEnabled=false;
-        hx.drawImage(mask,g.rect[0]*2,g.rect[1]*2,g.rect[2]*2,g.rect[3]*2);
+        hx.imageSmoothingEnabled=true;hx.imageSmoothingQuality="high";
+        hx.drawImage(mask,g.rect[0]*3,g.rect[1]*3,g.rect[2]*3,g.rect[3]*3);
         ox.drawImage(hc,0,0);
       });
       var solid=idmapLineSolid(g),lim=solid?solid.canvas:idmapImg(g.idmap.line);
       if(lim&&(solid||(lim.complete&&lim.naturalWidth))){
-        ox.imageSmoothingEnabled=false;
-        ox.drawImage(lim,g.rect[0]*2,g.rect[1]*2,g.rect[2]*2,g.rect[3]*2);
+        [[0,0],[1,0],[-1,0],[0,1],[0,-1]].forEach(function(o){
+          ox.drawImage(lim,g.rect[0]*3+o[0],g.rect[1]*3+o[1],g.rect[2]*3,g.rect[3]*3);
+        });
       }
-      /* Downsample DENGAN smoothing: tanpa smoothing (nearest)
-         garis tipis dan titik/arsiran hasil tap banyak yang
-         ke-drop jadi putus-putus/hilang di cetakan (bug user
-         v1.0.72, ±21% tinta hilang). Smoothing menjaga garis
-         tipis sebagai abu-abu, lalu kotak diagram di-threshold
-         hitam-putih di renderLabelSized jadi solid lagi. */
       ctx.imageSmoothingEnabled=true;
       ctx.imageSmoothingQuality="high";
       ctx.drawImage(off,0,0,640,300);
@@ -2795,25 +2787,7 @@ function renderLabelSized(car,paperMm,tallH){
   printViews.map(function(v){return[v,VIEW_TITLES[v]];}).forEach(function(v){
     divider(false);
     text(v[1],23,true);
-    var dy=y,dh=drawDiagramCanvas(ctx,car,v[0],M,y,CW);
-    /* Threshold kotak diagram jadi hitam-putih pekat: garis tipis
-       hasil downsample smoothing yang abu-abu dibuat solid hitam,
-       latar tetap putih. Tanpa ini printer thermal membuang
-       abu-abu tipis dan garis/tap tampak putus-putus/hilang.
-       Ambang 180, BUKAN 210: pola sudah hard-clip destination-in
-       ke mask biner panel sebelum downsample, jadi threshold hanya
-       memekatkan tinta yang sudah di dalam panel; ambang terlalu
-       longgar melebar­kan titik keluar garis dan mengubah isian
-       abu-abu template lama (lampu belakang #bbb) jadi hitam. */
-    try{
-      var img=ctx.getImageData(M,Math.floor(dy),CW,Math.ceil(dh)),dd=img.data;
-      for(var i=0;i<dd.length;i+=4){
-        var lum=dd[i]*0.299+dd[i+1]*0.587+dd[i+2]*0.114;
-        var ink=(dd[i+3]>24&&lum<180)?17:255;
-        dd[i]=dd[i+1]=dd[i+2]=ink;dd[i+3]=255;
-      }
-      ctx.putImageData(img,M,Math.floor(dy));
-    }catch(e){}
+    var dh=drawDiagramCanvas(ctx,car,v[0],M,y,CW);
     y+=dh+Math.round(8*s);
   });
   if(printViews.length)wrapped("Panel titik padet = cat full panel. Panel diarsir = ganti panel. Panel titik renggang = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
@@ -2830,7 +2804,21 @@ function renderLabelSized(car,paperMm,tallH){
   var H=Math.round(y+Math.round(28*s));
   if(H>tallH)return renderLabelSized(car,paperMm,Math.max(tallH*2,H+200));
   var cv=document.createElement("canvas");cv.width=W;cv.height=H;
-  cv.getContext("2d").drawImage(tall,0,0,W,H,0,0,W,H);
+  var cx2=cv.getContext("2d");cx2.drawImage(tall,0,0,W,H,0,0,W,H);
+  /* Satu render untuk preview DAN cetak (user 2026-12-30): seluruh
+     label dibinerkan di resolusi printer dengan ambang yang sama
+     seperti raster printer (lum<160), jadi bitmap yang dilihat di
+     preview persis bitmap yang dicetak, tidak ada abu-abu yang
+     dibuang diam-diam di tengah jalan. */
+  try{
+    var img=cx2.getImageData(0,0,W,H),dd=img.data;
+    for(var i=0;i<dd.length;i+=4){
+      var lum=dd[i]*0.299+dd[i+1]*0.587+dd[i+2]*0.114;
+      var ink=(dd[i+3]>24&&lum<160)?17:255;
+      dd[i]=dd[i+1]=dd[i+2]=ink;dd[i+3]=255;
+    }
+    cx2.putImageData(img,0,0);
+  }catch(e){}
   return cv;
 }
 
@@ -2845,6 +2833,16 @@ function setSendLock(on){
   clearTimeout(sendLockTimer);
   if(SEND_LOCK)sendLockTimer=setTimeout(function(){setSendLock(false);},3000);
 }
+var LABEL_CACHE={key:null,cv:null};
+function labelCanvas(car,paperMm){
+  /* Preview, CETAK, dan SIMPAN memakai canvas hasil render yang
+     sama persis, bukan render ulang masing-masing. */
+  var key=paperMm+"|"+(labelImagesReady(car)?1:0)+"|"+JSON.stringify(car);
+  if(LABEL_CACHE.key!==key){
+    LABEL_CACHE={key:key,cv:renderLabel(car,paperMm)};
+  }
+  return LABEL_CACHE.cv;
+}
 function sendLabel(car,action){
   if(SEND_LOCK){toast("Tunggu, label sebelumnya masih diproses.");return;}
   if(!labelImagesReady(car)){
@@ -2854,7 +2852,7 @@ function sendLabel(car,action){
   }
   setSendLock(true);
   try{
-    var cv=renderLabel(car,state.paper);
+    var cv=labelCanvas(car,state.paper);
     var b64=cv.toDataURL("image/png").split(",")[1];
     var n=native();
     if(n&&action==="print"&&n.printLabel){n.printLabel(b64,state.paper);toast("Mengirim ke printer...");}
@@ -2884,7 +2882,7 @@ function renderPrint(){
     '<button class="btn2" id="btnSimpan">SIMPAN</button></div></div>';
   document.getElementById("app").innerHTML=h;
   ensureLabelImages(c);
-  var cv=renderLabel(c,state.paper),prev=document.getElementById("labelPreview");
+  var cv=labelCanvas(c,state.paper),prev=document.getElementById("labelPreview");
   prev.width=cv.width;prev.height=cv.height;
   prev.getContext("2d").drawImage(cv,0,0);
   document.getElementById("btnBack").onclick=function(){state.screen="detail";render();};
