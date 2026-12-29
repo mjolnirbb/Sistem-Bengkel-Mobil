@@ -138,21 +138,33 @@ function layoutStats(L){
 })();
 
 
-// 6. penandaan per-tampak: panel hanya tampil di tampak tempat dipilih
+// 6. matriks panel-per-tampak (user 2026-12-29): pilih hanya dari
+// tampak boleh, arsiran sinkron semua tampak boleh, badge hanya
+// tampak tap, tampak kosong tidak dicetak
 (function(){
-  let c={panelJobs:[{panel:11,type:'cat',view:'atas'}],points:[]};
-  t('per-tampak: atap cat tampil di atas',JSON.stringify(M.panelState(c,'atas'))==='{"11":["cat"]}');
-  t('per-tampak: atap tidak tampil di kiri/belakang',!M.panelState(c,'kiri')[11]&&!M.panelState(c,'belakang')[11]);
-  t('per-tampak: daftar tetap satu pekerjaan',M.sortedWork(c).length===1);
-  c.panelJobs.push({panel:11,type:'cat',view:'kiri'});
-  t('per-tampak: dua tampak tetap satu daftar',M.sortedWork(c).length===1);
-  t('per-tampak: tampil di kiri, tidak di kanan',!!M.panelState(c,'kiri')[11]&&!M.panelState(c,'kanan')[11]);
+  const Mtx={1:['kiri','depan'],2:['depan','atas'],3:['kiri'],4:['kanan'],
+   5:['kiri'],6:['kanan'],7:['kiri'],8:['kanan'],9:['kiri'],10:['kanan'],
+   11:['atas'],12:['belakang'],13:['kiri','kanan','belakang'],
+   14:['kiri','depan','atas'],15:['kanan','depan','atas'],16:['kiri'],17:['kanan'],
+   18:['kiri'],19:['kanan'],20:['kiri'],21:['kanan'],22:['kiri'],23:['kanan']};
+  t('matriks persis tabel user',JSON.stringify(M.PANEL_VIEWS)===JSON.stringify(Mtx));
+  t('matriks: bumper depan kanan/atas tidak boleh',!M.panelAllowed(1,'kanan')&&!M.panelAllowed(1,'atas')&&M.panelAllowed(1,'kiri')&&M.panelAllowed(1,'depan'));
+  let c={panelJobs:[{panel:2,type:'cat',view:'depan'}],points:[]};
+  t('sinkron: kap ditap depan, arsiran tampil depan+atas',!!M.panelState(c,'depan')[2]&&!!M.panelState(c,'atas')[2]);
+  t('sinkron: kap tidak tampil kiri/kanan/belakang',!M.panelState(c,'kiri')[2]&&!M.panelState(c,'kanan')[2]&&!M.panelState(c,'belakang')[2]);
+  t('daftar tetap satu pekerjaan',M.sortedWork(c).length===1);
+  const g={mirror:false,panels:[{id:2,lx:320,ly:80},{id:12,lx:500,ly:150},{id:14,lx:200,ly:90}]};
+  t('badge hanya tampak tap (depan)',M.markerLayout(c,g,'depan').map(m=>m.id).join()=='2');
+  t('badge tidak double di atas, arsiran saja',M.markerLayout(c,g,'atas').length===0);
   c={panelJobs:[{panel:12,type:'ganti'}],points:[]}; // data lama tanpa view
-  t('per-tampak: data lama tampil semua tampak',['kiri','kanan','depan','belakang','atas'].every(v=>M.panelState(c,v)[12]));
-  const g={mirror:false,panels:[{id:11,lx:320,ly:80},{id:12,lx:500,ly:150}]};
-  c={panelJobs:[{panel:11,type:'cat',view:'atas'},{panel:12,type:'cat'}],points:[]};
-  t('per-tampak: badge atas 11+12',M.markerLayout(c,g,'atas').map(m=>m.id).sort().join()=='11,12');
-  t('per-tampak: badge kiri hanya 12 lama',M.markerLayout(c,g,'kiri').map(m=>m.id).join()=='12');
+  t('data lama: arsiran hanya tampak boleh (belakang)',!!M.panelState(c,'belakang')[12]&&!M.panelState(c,'kiri')[12]&&!M.panelState(c,'atas')[12]);
+  t('data lama: badge satu di tampak boleh pertama',M.markerLayout(c,g,'belakang').map(m=>m.id).join()=='12'&&M.markerLayout(c,g,'kiri').length===0);
+  c={panelJobs:[{panel:14,type:'cat',view:'kiri'},{panel:14,type:'ganti',view:'depan'}],points:[]};
+  t('badge panel tidak double antar tampak',M.markerLayout(c,g,'kiri').length===1&&M.markerLayout(c,g,'depan').length===0&&M.markerLayout(c,g,'atas').length===0);
+  t('label: hanya tampak berisi (spion kiri/depan/atas)',M.labelViews(c).join()=='kiri,depan,atas');
+  c={panelJobs:[{panel:11,type:'cat',view:'atas'}],points:[{panel:5,type:'las',view:'kiri',x:1,y:1}]};
+  t('label: atap+titik kiri = kiri,atas saja',M.labelViews(c).join()=='kiri,atas');
+  t('label: kosong = tidak ada tampak dicetak',M.labelViews({panelJobs:[],points:[]}).length===0);
 })();
 
 

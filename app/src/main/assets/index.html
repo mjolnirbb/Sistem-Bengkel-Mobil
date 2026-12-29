@@ -273,6 +273,25 @@ function migrateCarYear(car){
 function _str(v){return v==null?"":String(v);}
 function _arr(v){return Array.isArray(v)?v:[];}
 var VIEW_IDS=["kiri","kanan","depan","belakang","atas"];
+/* Matriks panel-per-tampak (user 2026-12-29, tabel Space Panel per
+   Tampak): panel hanya bisa DIPILIH dari tampak di daftar ini.
+   Arsiran/titik panel terpilih sinkron tampil di semua tampak yang
+   boleh ini; badge nomor hanya di tampak tempat panel ditap. */
+var PANEL_VIEWS={1:["kiri","depan"],2:["depan","atas"],3:["kiri"],4:["kanan"],
+ 5:["kiri"],6:["kanan"],7:["kiri"],8:["kanan"],9:["kiri"],10:["kanan"],
+ 11:["atas"],12:["belakang"],13:["kiri","kanan","belakang"],
+ 14:["kiri","depan","atas"],15:["kanan","depan","atas"],16:["kiri"],17:["kanan"],
+ 18:["kiri"],19:["kanan"],20:["kiri"],21:["kanan"],22:["kiri"],23:["kanan"]};
+function panelAllowed(panel,view){
+  var v=PANEL_VIEWS[panel];return !!v&&v.indexOf(view)>=0;}
+function labelViews(car){ /* tampak yang ada pekerjaan saja, urutan tetap;
+     tampak kosong tidak ikut dicetak (user 2026-12-29). Arsiran sinkron
+     di tampak yang boleh = pekerjaan tampil di tampak itu. */
+  var has={};
+  (car.panelJobs||[]).forEach(function(j){
+    (PANEL_VIEWS[j.panel]||[]).forEach(function(v){has[v]=1;});});
+  (car.points||[]).forEach(function(pt){if(pt.view)has[pt.view]=1;});
+  return VIEW_IDS.filter(function(v){return has[v];});}
 function normalizeCarData(car,idx){
   if(!car||typeof car!=="object"||Array.isArray(car))return null;
   var c=car;
@@ -433,12 +452,11 @@ function sortedWork(car){
 function panelState(car,view){ /* satu sumber kebenaran state panel murni:
      preview layar dan export cetak membaca ini, dihitung ulang tiap
      render dari data mobil aktif, tidak ada sisa sisi/mobil lain.
-     Penandaan per-tampak (user 2026-12-24): panel hanya diarsir/
-     diwarnai di tampak tempat ia dipilih, sisi lain tidak ikut tampil.
-     Data lama tanpa view tetap terbaca di semua tampak. Tanpa argumen
-     view = semua pekerjaan (daftar/cek global). */
+     Arsiran/titik sinkron (user 2026-12-29): panel terpilih tampil
+     di semua tampak yang boleh menurut PANEL_VIEWS, bukan cuma tampak
+     tempat ditap. Tanpa argumen view = semua pekerjaan. */
   var m={};(car.panelJobs||[]).forEach(function(j){
-    if(view&&j.view&&j.view!==view)return;
+    if(view&&!panelAllowed(j.panel,view))return;
     var a=m[j.panel]=m[j.panel]||[];
     if(a.indexOf(j.type)<0)a.push(j.type);});return m;}
 function workedPanels(car){
@@ -538,9 +556,12 @@ function markerLayout(car,g,view,items,bounds,scale,xf){
     ms.push({kind:"point",ax:pa.x,ay:pa.y,text:it.letter,fs:(it.letter.length>1?12:15)*sc,sc:sc,r:(it.letter.length>1?16:13)*sc});
   });
   (car.panelJobs||[]).forEach(function(j){
-    if(j.view&&j.view!==view)return; /* badge hanya di tampak tempat dipilih;
-       data lama tanpa view tetap tampil di semua tampak */
-    if(seen[j.panel])return;seen[j.panel]=1;
+    if(seen[j.panel])return;seen[j.panel]=1; /* nomor jangan double:
+       badge panel hanya dari pekerjaan pertamanya */
+    var badgeView=j.view||(PANEL_VIEWS[j.panel]||[])[0];
+    if(badgeView!==view)return; /* badge hanya di tampak tempat ditap;
+       tampak lain arsiran/titik saja tanpa nomor. Data lama tanpa
+       view: badge di tampak boleh pertama. */
     var p=null;g.panels.forEach(function(q){if(q.id===j.panel)p=q;});
     if(!p)return;
     var na=xf?xf(g.mirror?640-p.lx:p.lx,p.ly):{x:g.mirror?640-p.lx:p.lx,y:p.ly};
@@ -1496,7 +1517,7 @@ function geomFor(view,template,family,imgId){
   return{w:640,h:300,panels:panels,details:sh.decor,mirror:sh.mirror};
 }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={detectModel:detectModel,sortedWork:sortedWork,workedPanels:workedPanels,panelState:panelState,
+  module.exports={detectModel:detectModel,sortedWork:sortedWork,workedPanels:workedPanels,panelState:panelState,PANEL_VIEWS:PANEL_VIEWS,panelAllowed:panelAllowed,labelViews:labelViews,
     geomFor:geomFor,PANELS:PANELS,letterFor:letterFor,centroid:centroid,workLine:workLine,
     detectCarTemplateProto:detectCarTemplateProto,templateShapes:templateShapes,
     pickPanelFromIdData:pickPanelFromIdData,markerLayout:markerLayout,modelHelpText:modelHelpText,modelSuggestions:modelSuggestions,modelYearOptions:modelYearOptions,carDisplayName:carDisplayName,carDetectText:carDetectText,migrateCarYear:migrateCarYear,normalizeCarsData:normalizeCarsData,carIsEmpty:carIsEmpty,workCount:workCount,suggestionApply:suggestionApply,
@@ -2178,12 +2199,17 @@ function bindDiagram(c){
     }
     var panel=panelAt(c,state.view,loc.x,loc.y);
     if(panel===null){toast("Bagian ini bukan panel (kaca/lampu/roda). Tap di bodi yang dicat.");return;}
+    if(!panelAllowed(panel,state.view)){
+      toast(panel+" \u00B7 "+PANELS[panel]+" tidak bisa dipilih dari tampak "+
+        state.view+". Pilih dari tampak "+(PANEL_VIEWS[panel]||[]).join("/")+".");
+      return;}
     var mode=state.mode,view=state.view;
     function done(msg){save();renderDetail();if(msg)toast(msg);}
     if(mode==="cat"||mode==="poles"||mode==="ganti"){
       var idx=-1,hasCat=false;
       c.panelJobs.forEach(function(j,i){
-        if(j.panel===panel&&j.type===mode&&(!j.view||j.view===view))idx=i;
+        if(j.panel===panel&&j.type===mode)idx=i; /* arsiran sinkron:
+           tap lagi di tampak boleh mana pun membatalkan pekerjaan */
         if(j.panel===panel&&j.type==="cat")hasCat=true;
       });
       if(mode==="poles"&&hasCat&&idx<0){
@@ -2191,7 +2217,8 @@ function bindDiagram(c){
         return;
       }
       if(idx>=0){
-        c.panelJobs.splice(idx,1);
+        c.panelJobs=c.panelJobs.filter(function(j){
+          return!(j.panel===panel&&j.type===mode);});
         done(panel+" \u00B7 "+PANELS[panel]+" \u2014 "+TYPE_LABEL[mode]+" dibatalkan");
         return;
       }
@@ -2666,7 +2693,8 @@ function renderLabelSized(car,paperMm,tallH){
   /* Layout label PORT dari Receipt.tsx prototype awal: MOBIL MASUK,
      plat kotak hitam, model - warna, Pemilik/No. HP/Masuk/Target,
      garis putus-putus antar tampak, checklist tick box, Mekanik.
-     Lima tampak selalu tercetak (keputusan user), nomor panel asli. */
+     Hanya tampak yang ada pekerjaan yang tercetak (user 2026-12-29),
+     nomor panel asli hanya di tampak tempat ditap. */
   var W=paperMm===58?384:576,s=W/576,M=Math.round(24*s)+4,CW=W-2*M;
   var items=sortedWork(car);
   var tall=document.createElement("canvas");tall.width=W;tall.height=tallH;
@@ -2757,9 +2785,11 @@ function renderLabelSized(car,paperMm,tallH){
   var kondisi=[car.odo?"KM "+car.odo:"",car.bensin?"Bensin "+car.bensin:""].filter(Boolean).join(" \u00B7 ");
   row("Kondisi",kondisi);
   row("Barang",car.barang);
-  /* Diagram lima tampak, garis putus-putus antar tampak */
-  [["kiri","TAMPAK KIRI"],["kanan","TAMPAK KANAN"],["depan","TAMPAK DEPAN"],
-   ["belakang","TAMPAK BELAKANG"],["atas","TAMPAK ATAS"]].forEach(function(v){
+  /* Diagram tampak berisi pekerjaan saja, garis putus-putus antar tampak */
+  var VIEW_TITLES={kiri:"TAMPAK KIRI",kanan:"TAMPAK KANAN",depan:"TAMPAK DEPAN",
+    belakang:"TAMPAK BELAKANG",atas:"TAMPAK ATAS"};
+  var printViews=labelViews(car);
+  printViews.map(function(v){return[v,VIEW_TITLES[v]];}).forEach(function(v){
     divider(false);
     text(v[1],23,true);
     var dy=y,dh=drawDiagramCanvas(ctx,car,v[0],M,y,CW);
@@ -2783,7 +2813,7 @@ function renderLabelSized(car,paperMm,tallH){
     }catch(e){}
     y+=dh+Math.round(8*s);
   });
-  wrapped("Panel titik padet = cat full panel. Panel diarsir = ganti panel. Panel titik renggang = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
+  if(printViews.length)wrapped("Panel titik padet = cat full panel. Panel diarsir = ganti panel. Panel titik renggang = poles. Huruf A/B/C = titik ngesol/las/ketok setempat.",21,false);
   checklist("CAT / BODY",items.map(workLine));
   checklist("MESIN",(car.mesin||[]).slice());
   checklist("LAINNYA",(car.lainnya||[]).slice());
