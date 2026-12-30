@@ -210,5 +210,6 @@ var MODEL_REGISTRY=[
   {family:"wrv",match:["wrv",["wr","v"]],hint:"WR-V",single:{id:"honda-wrv",label:"Honda WR-V (2022 ke atas)"}},
   {family:"mazda2",match:["mazda2",["mazda","2"]],hint:"Mazda2",single:{id:"mazda2",label:"Mazda2 (2014-2023)"}},
   {family:"march",match:["march"],hint:"Nissan March",single:{id:"march",label:"Nissan March (2010-2017)"}},
-  {family:"grand-vitara",match:[["grand","vitara"],"grandvitara"],hint:"Grand Vitara",single:{id:"grand-vitara",label:"Suzuki Grand Vitara (2006-2017)"}}
+  {family:"grand-vitara",match:[["grand","vitara"],"grandvitara"],hint:"Grand Vitara",single:{id:"grand-vitara",label:"Suzuki Grand Vitara (2006-2017)"}},
+  {family:"galant",match:["galant"],hint:"Galant Hiu",single:{id:"galant-hiu",label:"Mitsubishi Galant Hiu (1998-2005)"}}
 ];
